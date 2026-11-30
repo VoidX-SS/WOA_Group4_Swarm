@@ -1,0 +1,3420 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WOA UAV Studio · Đom Đóm</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    canvas { touch-action: none; display: block; }
+    input[type="range"] { cursor: pointer; }
+    /* Subtle custom scrollbars for internal compact tables/panels only */
+    .thin-scroll::-webkit-scrollbar { width: 5px; height: 5px; }
+    .thin-scroll::-webkit-scrollbar-track { background: transparent; }
+    .thin-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    .thin-scroll::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+    /* Active pill states */
+    .left-tab[data-active="true"] {
+      background-color: #ffffff;
+      color: #1d4ed8;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+      font-weight: 700;
+    }
+    .right-tab[data-active="true"] {
+      background-color: #1e293b;
+      color: #ffffff;
+      border-color: #1e293b;
+    }
+    .scen-pill[data-active="true"] {
+      background-color: #1d4ed8;
+      color: #ffffff;
+      border-color: #1d4ed8;
+    }
+    .mode-pill[data-active="true"] {
+      background-color: #0f172a;
+      color: #ffffff;
+      border-color: #0f172a;
+    }
+    .preset-pill[data-active="true"] {
+      background-color: #eff6ff;
+      color: #1d4ed8;
+      border-color: #3b82f6;
+      font-weight: 600;
+    }
+    /* Toast transition */
+    #toastBox {
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+  </style>
+</head>
+<body class="lg:h-screen lg:w-screen lg:overflow-hidden flex flex-col bg-slate-100 text-slate-900 antialiased select-none">
+
+  <!-- ===================================================================== -->
+  <!-- TOP SLIM HEADER BAR (~48px)                                           -->
+  <!-- ===================================================================== -->
+  <header class="shrink-0 h-auto lg:h-12 bg-white border-b border-slate-200 px-3 py-1.5 lg:py-0 flex flex-wrap items-center justify-between gap-2 shadow-xs z-20">
+    <!-- Brand & Quick Scenario Pills -->
+    <div class="flex flex-wrap items-center gap-2.5 min-w-0">
+      <div class="flex items-center gap-2" title="Mô phỏng, thử nghiệm 4 ngách, kiểm chứng độc lập và mở rộng thuật toán WOA (Mirjalili & Lewis, 2016) cho bài toán UAV Đom Đóm">
+        <span class="px-2 py-0.5 text-[11px] font-extrabold tracking-wide rounded-md bg-gradient-to-r from-indigo-700 to-blue-600 text-white shadow-xs">WOA UAV STUDIO · ĐOM ĐÓM</span>
+        <span id="headerDimsBadge" class="hidden xl:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono font-semibold rounded bg-slate-100 text-slate-600 border border-slate-200">30 biến · Pin 220</span>
+      </div>
+
+      <!-- Segmented Scenario Selector -->
+      <div class="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-[11px]">
+        <button onclick="loadScenario('co_ban')" class="scen-pill px-2 py-0.5 rounded-md font-medium text-slate-600 hover:text-slate-900 transition" data-scen="co_ban">Ca A: Cơ bản</button>
+        <button onclick="loadScenario('khe_hep')" class="scen-pill px-2 py-0.5 rounded-md font-medium text-slate-600 hover:text-slate-900 transition" data-scen="khe_hep">Ca B: Khe 24</button>
+        <button onclick="loadScenario('khe_hep_goc')" class="scen-pill px-2 py-0.5 rounded-md font-medium text-slate-600 hover:text-slate-900 transition" data-scen="khe_hep_goc">Ca B: Khe 6</button>
+        <button onclick="loadScenario('chan_duong')" class="scen-pill px-2 py-0.5 rounded-md font-medium text-slate-600 hover:text-slate-900 transition" data-scen="chan_duong">Ca C: Chắn đường</button>
+      </div>
+    </div>
+
+    <!-- Primary Execution & IO Controls -->
+    <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+      <button id="btnRunLive" onclick="startLiveRun()" class="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold shadow-xs transition flex items-center gap-1">
+        <span>&#9654;</span> Chạy Live
+      </button>
+      <button id="btnPauseLive" onclick="togglePauseLive()" disabled class="px-2 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 font-medium text-slate-700 disabled:opacity-40 transition">Tạm dừng</button>
+      <button id="btnRunFast" onclick="runInstantSingle()" class="px-2.5 py-1 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 font-semibold text-slate-800 transition">Chạy Nhanh</button>
+      <button id="btnRunBatchHeader" onclick="startBatchRun()" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shadow-xs transition">Thống kê N Seed</button>
+
+      <div class="h-4 w-px bg-slate-200 mx-0.5 hidden sm:block"></div>
+
+      <button onclick="exportReportPNG()" class="px-2 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 font-medium text-slate-700 transition" title="Xuất ảnh bản đồ độ phân giải cao">Xuất PNG</button>
+      <button onclick="exportJSON()" class="px-2 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 font-medium text-slate-700 transition" title="Xuất cấu hình & nghiệm hiện tại sang JSON">Xuất JSON</button>
+      <button onclick="document.getElementById('importJsonInput').click()" class="px-2 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 font-medium text-slate-700 transition" title="Nạp JSON từ Studio hoặc file kết quả Python (seed_*.json)">Nhập JSON</button>
+      <input id="importJsonInput" type="file" accept=".json,application/json" class="hidden" onchange="importJSONFile(event)" />
+      <button onclick="resetAllDefaults()" class="px-2 py-1 rounded-lg border border-rose-200 bg-rose-50/70 hover:bg-rose-100 font-semibold text-rose-700 transition" title="Khôi phục toàn bộ tham số về bản cơ sở">Reset</button>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- MAIN 3-COLUMN COCKPIT WORKSPACE                                       -->
+  <!-- ===================================================================== -->
+  <main class="flex-1 min-h-0 flex flex-col lg:flex-row gap-2.5 p-2.5 lg:overflow-hidden">
+
+    <!-- =================================================================== -->
+    <!-- LEFT PANEL: PARAMETER CONSOLE (310px fixed on desktop)              -->
+    <!-- =================================================================== -->
+    <aside class="w-full lg:w-[310px] shrink-0 lg:h-full flex flex-col bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden text-xs">
+      <!-- 3-Tab Switcher -->
+      <div class="shrink-0 p-1.5 bg-slate-100/90 border-b border-slate-200 grid grid-cols-3 gap-1 text-[11px]">
+        <button onclick="switchLeftTab('algo')" class="left-tab py-1 rounded-lg text-slate-600 transition" data-ltab="algo" data-active="true">Thuật toán</button>
+        <button onclick="switchLeftTab('problem')" class="left-tab py-1 rounded-lg text-slate-600 transition" data-ltab="problem" data-active="false">Bài toán</button>
+        <button onclick="switchLeftTab('map')" class="left-tab py-1 rounded-lg text-slate-600 transition" data-ltab="map" data-active="false">Bản đồ</button>
+      </div>
+
+      <!-- Scrollable Internal Tab Body -->
+      <div class="flex-1 min-h-0 overflow-y-auto thin-scroll p-2.5 space-y-2.5">
+
+        <!-- LEFT TAB 1: WOA CORE ALGORITHM -->
+        <div id="ltab-algo" class="ltab-pane space-y-2.5">
+          <div class="grid grid-cols-3 gap-1.5">
+            <label class="space-y-0.5">
+              <span class="text-[10px] font-semibold text-slate-500">Cá voi (N)</span>
+              <input id="cfgN" type="number" min="4" max="200" value="30" class="w-full px-2 py-1 rounded-md border border-slate-200 bg-slate-50 font-mono text-[11px] focus:outline-none focus:border-blue-500" />
+            </label>
+            <label class="space-y-0.5">
+              <span class="text-[10px] font-semibold text-slate-500">Vòng lặp (T)</span>
+              <input id="cfgT" type="number" min="10" max="5000" step="50" value="800" class="w-full px-2 py-1 rounded-md border border-slate-200 bg-slate-50 font-mono text-[11px] focus:outline-none focus:border-blue-500" />
+            </label>
+            <label class="space-y-0.5">
+              <span class="text-[10px] font-semibold text-slate-500">Seed</span>
+              <input id="cfgSeed" type="number" min="1" max="999999" value="7" class="w-full px-2 py-1 rounded-md border border-slate-200 bg-slate-50 font-mono text-[11px] focus:outline-none focus:border-blue-500" />
+            </label>
+          </div>
+
+          <div class="space-y-2 border-t border-slate-100 pt-2">
+            <label class="block space-y-0.5">
+              <span class="text-[10px] font-semibold text-slate-500">Lịch giảm hệ số a(t)</span>
+              <select id="cfgAMode" class="w-full px-2 py-1 rounded-md border border-slate-200 bg-slate-50 text-[11px] focus:outline-none focus:border-blue-500">
+                <option value="linear" selected>Linear: 2 - 2(t/T) (WOA.m chuẩn)</option>
+                <option value="cosine">Cosine: 1 + cos(π·t/T)</option>
+                <option value="quadratic">Quadratic: 2·(1 - t/T)²</option>
+                <option value="exp">Exponential: 2·exp(-3·t/T)</option>
+              </select>
+            </label>
+
+            <div class="grid grid-cols-2 gap-1.5">
+              <label class="space-y-0.5">
+                <span class="text-[10px] font-semibold text-slate-500">Tham số xoắn l</span>
+                <select id="cfgLMode" class="w-full px-1.5 py-1 rounded-md border border-slate-200 bg-slate-50 text-[11px]">
+                  <option value="shared_l" selected>Dùng chung (shared)</option>
+                  <option value="independent_l">Độc lập (per-dim)</option>
+                </select>
+              </label>
+              <label class="space-y-0.5">
+                <span class="text-[10px] font-semibold text-slate-500">Miền lấy l (a2)</span>
+                <select id="cfgLRange" class="w-full px-1.5 py-1 rounded-md border border-slate-200 bg-slate-50 text-[11px]">
+                  <option value="matlab" selected>WOA.m (a2=-1-t/T)</option>
+                  <option value="paper">Bài báo [-1, 1]</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="grid grid-cols-2 gap-1.5">
+              <label class="space-y-0.5">
+                <span class="text-[10px] font-semibold text-slate-500">Xử lý vượt biên</span>
+                <select id="cfgBoundary" class="w-full px-1.5 py-1 rounded-md border border-slate-200 bg-slate-50 text-[11px]">
+                  <option value="clip" selected>Cắt tường (clip)</option>
+                  <option value="reinit">Bốc lại (reinit)</option>
+                  <option value="reflect">Phản xạ (reflect)</option>
+                </select>
+              </label>
+              <label class="space-y-0.5">
+                <span class="text-[10px] font-semibold text-slate-500">Cập nhật đàn</span>
+                <select id="cfgUpdateMode" class="w-full px-1.5 py-1 rounded-md border border-slate-200 bg-slate-50 text-[11px]">
+                  <option value="inplace" selected>Tại chỗ (WOA.m)</option>
+                  <option value="sync">Đồng bộ (Sync)</option>
+                </select>
+              </label>
+            </div>
+
+            <label class="block space-y-0.5">
+              <span class="text-[10px] font-semibold text-slate-500">Cách chọn cá voi tham khảo X_rand (khi |A| ≥ 1)</span>
+              <select id="cfgXrandMode" class="w-full px-2 py-1 rounded-md border border-slate-200 bg-slate-50 text-[11px]">
+                <option value="per_dim" selected>Chọn lại theo từng chiều j (đúng WOA.m)</option>
+                <option value="per_whale">Chung 1 cá voi cho cả vector (theo bài báo)</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="grid grid-cols-3 gap-1.5 border-t border-slate-100 pt-2">
+            <label class="space-y-0.5">
+              <span class="text-[10px] font-semibold text-slate-500">Hằng số b</span>
+              <input id="cfgB" type="number" step="0.1" min="0.05" max="5" value="1.0" class="w-full px-2 py-1 rounded-md border border-slate-200 bg-slate-50 font-mono text-[11px]" />
+            </label>
+            <label class="space-y-0.5">
+              <span class="text-[10px] font-semibold text-slate-500">Ngưỡng p</span>
+              <input id="cfgP" type="number" step="0.05" min="0" max="1" value="0.5" class="w-full px-2 py-1 rounded-md border border-slate-200 bg-slate-50 font-mono text-[11px]" />
+            </label>
+            <label class="space-y-0.5">
+              <span class="text-[10px] font-semibold text-slate-500">Tốc độ Live</span>
+              <select id="cfgLiveSpeed" class="w-full px-1 py-1 rounded-md border border-slate-200 bg-slate-50 text-[11px]">
+                <option value="1">1 /fr</option>
+                <option value="4" selected>4 /fr</option>
+                <option value="15">15 /fr</option>
+                <option value="30">30 /fr</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="rounded-lg bg-slate-50 border border-slate-200/80 p-2 text-[10px] text-slate-600 leading-relaxed">
+            <span class="font-bold text-slate-700">Chuẩn đối chiếu WOA.m:</span> Sửa biên đầu lượt &rarr; Chấm đủ <span id="algoEvalPreview" class="font-mono font-bold text-indigo-700">24.000</span> lượt (N&times;T) &rarr; Lưu đàn đã chấm &rarr; Cập nhật tại chỗ. 3 luồng PRNG tách biệt (<span class="font-mono">rng / bRng / lRng</span>) giúp ngách không làm xáo trộn chuỗi nền.
+          </div>
+        </div>
+
+        <!-- LEFT TAB 2: UAV MODEL & EXTENSIONS -->
+        <div id="ltab-problem" class="ltab-pane hidden space-y-2.5">
+          <div class="grid grid-cols-2 gap-1.5">
+            <label class="space-y-0.5">
+              <span class="text-[10px] font-semibold text-slate-500">Điểm trung gian M (<span id="dimCountLabel" class="font-mono text-indigo-600">30 biến</span>)</span>
+              <input id="cfgM" type="number" min="3" max="20" value="10" class="w-full px-2 py-1 rounded-md border border-slate-200 bg-slate-50 font-mono text-[11px]" />
+            </label>
+            <label class="space-y-0.5">
+              <span class="text-[10px] font-semibold text-slate-500">Số đèn bật tối đa K</span>
+              <input id="cfgK" type="number" min="1" max="10" value="10" class="w-full px-2 py-1 rounded-md border border-slate-200 bg-slate-50 font-mono text-[11px]" />
+            </label>
+          </div>
+
+          <div class="grid grid-cols-3 gap-1.5 border-t border-slate-100 pt-2">
+            <label class="space-y-0.5">
+              <span class="text-[10px] font-semibold text-slate-500">Túi pin</span>
+              <input id="cfgBudget" type="number" min="30" max="1000" value="220" class="w-full px-1.5 py-1 rounded-md border border-slate-200 bg-slate-50 font-mono text-[11px]" />
+            </label>
+            <label class="space-y-0.5">
+              <span class="text-[10px] font-semibold text-slate-500">Pin max/đèn</span>
+              <input id="cfgBeaconMax" type="number" min="1" max="100" value="25" class="w-full px-1.5 py-1 rounded-md border border-slate-200 bg-slate-50 font-mono text-[11px]" />
+            </label>
+            <label class="space-y-0.5">
+              <span class="text-[10px] font-semibold text-slate-500">Pin bay/đv</span>
+              <input id="cfgFlightCost" type="number" step="0.05" min="0" max="5" value="0.45" class="w-full px-1.5 py-1 rounded-md border border-slate-200 bg-slate-50 font-mono text-[11px]" />
+            </label>
+            <label class="space-y-0.5">
+              <span class="text-[10px] font-semibold text-slate-500">Tầm sóng R</span>
+              <input id="cfgSignalRange" type="number" step="1" min="1" max="100" value="18" class="w-full px-1.5 py-1 rounded-md border border-slate-200 bg-slate-50 font-mono text-[11px]" />
+            </label>
+            <label class="space-y-0.5">
+              <span class="text-[10px] font-semibold text-slate-500">Biên an toàn</span>
+              <input id="cfgSafety" type="number" step="0.5" min="0" max="20" value="2" class="w-full px-1.5 py-1 rounded-md border border-slate-200 bg-slate-50 font-mono text-[11px]" />
+            </label>
+            <label class="space-y-0.5">
+              <span class="text-[10px] font-semibold text-slate-500">Alpha (α)</span>
+              <input id="cfgAlpha" type="number" step="0.02" min="0.005" max="2" value="0.1" class="w-full px-1.5 py-1 rounded-md border border-slate-200 bg-slate-50 font-mono text-[11px]" />
+            </label>
+          </div>
+
+          <div class="grid grid-cols-4 gap-1 border-t border-slate-100 pt-2">
+            <label class="space-y-0.5">
+              <span class="text-[10px] font-semibold text-slate-500">Tr.số L</span>
+              <input id="cfgLenW" type="number" step="0.02" min="0" max="5" value="0.12" class="w-full px-1 py-1 rounded-md border border-slate-200 bg-slate-50 font-mono text-[11px]" />
+            </label>
+            <label class="space-y-0.5">
+              <span class="text-[10px] font-semibold text-slate-500">Phạt bão</span>
+              <input id="cfgColW" type="number" step="10" min="0" max="5000" value="100" class="w-full px-1 py-1 rounded-md border border-slate-200 bg-slate-50 font-mono text-[11px]" />
+            </label>
+            <label class="space-y-0.5">
+              <span class="text-[10px] font-semibold text-slate-500">Phạt pin</span>
+              <input id="cfgBatW" type="number" step="5" min="0" max="5000" value="30" class="w-full px-1 py-1 rounded-md border border-slate-200 bg-slate-50 font-mono text-[11px]" />
+            </label>
+            <label class="space-y-0.5">
+              <span class="text-[10px] font-semibold text-slate-500">Phạt map</span>
+              <input id="cfgMapW" type="number" step="10" min="0" max="5000" value="100" class="w-full px-1 py-1 rounded-md border border-slate-200 bg-slate-50 font-mono text-[11px]" />
+            </label>
+          </div>
+
+          <!-- Live Teacher Extensions -->
+          <div class="rounded-lg bg-amber-50/70 border border-amber-200/80 p-2 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-amber-800">Mở rộng trực tiếp (ý tưởng mới)</span>
+              <span class="text-[9px] font-mono text-amber-700 bg-amber-100 px-1.5 py-0.2 rounded">Mặc định = 0</span>
+            </div>
+            <div class="grid grid-cols-2 gap-1.5">
+              <label class="space-y-0.5">
+                <span class="text-[10px] font-medium text-slate-700">Phạt gấp khúc (w_turn)</span>
+                <input id="cfgTurnW" type="number" step="0.01" min="0" max="2" value="0" class="w-full px-1.5 py-1 rounded-md border border-amber-200 bg-white font-mono text-[11px]" />
+              </label>
+              <label class="space-y-0.5">
+                <span class="text-[10px] font-medium text-slate-700">Ép qua khe (w_gate)</span>
+                <input id="cfgGateW" type="number" step="1" min="0" max="500" value="0" class="w-full px-1.5 py-1 rounded-md border border-amber-200 bg-white font-mono text-[11px]" />
+              </label>
+            </div>
+            <label class="flex items-center gap-1.5 cursor-pointer text-[11px] font-medium text-slate-700">
+              <input id="cfgStormBlocksSignal" type="checkbox" class="accent-amber-600 rounded" />
+              <span>Vùng bão chặn sóng tín hiệu (-80%)</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- LEFT TAB 3: MAP OBJECTS & INSPECTOR -->
+        <div id="ltab-map" class="ltab-pane hidden space-y-2.5">
+          <div class="grid grid-cols-2 gap-1.5">
+            <button onclick="addStorm()" class="py-1.5 px-2 rounded-lg border border-pink-200 bg-pink-50/70 hover:bg-pink-100 text-pink-800 font-semibold transition">+ Thêm Bão</button>
+            <button onclick="addCamp()" class="py-1.5 px-2 rounded-lg border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100 text-emerald-800 font-semibold transition">+ Thêm Trại</button>
+          </div>
+
+          <!-- Gate Controls -->
+          <div class="rounded-lg bg-slate-50 border border-slate-200 p-2 space-y-1.5">
+            <label class="flex items-center justify-between cursor-pointer">
+              <span class="font-semibold text-[11px] text-slate-700 flex items-center gap-1.5">
+                <input id="cfgGateEnabled" type="checkbox" checked class="accent-violet-600" />
+                Cổng khe kiểm tra
+              </span>
+              <span id="gateReadout" class="font-mono text-[10px] text-violet-700 font-semibold">x=40 [38,62]</span>
+            </label>
+            <div class="grid grid-cols-3 gap-1.5 font-mono text-[11px]">
+              <label class="space-y-0.5">
+                <span class="text-[10px] text-slate-500">x cổng</span>
+                <input id="cfgGateX" type="number" step="1" min="5" max="95" value="40" class="w-full px-1.5 py-0.5 rounded border border-slate-200 bg-white" />
+              </label>
+              <label class="space-y-0.5">
+                <span class="text-[10px] text-slate-500">y_min</span>
+                <input id="cfgGateYmin" type="number" step="1" min="0" max="99" value="38" class="w-full px-1.5 py-0.5 rounded border border-slate-200 bg-white" />
+              </label>
+              <label class="space-y-0.5">
+                <span class="text-[10px] text-slate-500">y_max</span>
+                <input id="cfgGateYmax" type="number" step="1" min="1" max="100" value="62" class="w-full px-1.5 py-0.5 rounded border border-slate-200 bg-white" />
+              </label>
+            </div>
+          </div>
+
+          <!-- Object Inspector -->
+          <div id="inspectorBox" class="rounded-lg bg-indigo-50/50 border border-indigo-200/80 p-2.5 space-y-2">
+            <div class="text-[11px] text-slate-600 leading-relaxed">
+              Nhấp chọn trực tiếp một <b>vùng bão</b>, <b>trại dân cư</b>, <b>điểm đèn</b> hoặc <b>S/T</b> trên bản đồ để chỉnh thông số chính xác tại đây.
+            </div>
+          </div>
+
+          <!-- Quick List of Storms -->
+          <div class="space-y-1">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Danh sách vật thể hiện tại</div>
+            <div id="quickObjectList" class="flex flex-wrap gap-1"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Fixed Bottom Strip: 1-Click 4 Niches & Extensions Presets -->
+      <div class="shrink-0 bg-slate-50 border-t border-slate-200 p-2 space-y-1.5">
+        <div class="flex items-center justify-between">
+          <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Thử nhanh 4 Ngách &amp; Mở rộng</span>
+          <span id="activePresetLabel" class="text-[10px] font-mono text-indigo-700 font-semibold">Cơ sở</span>
+        </div>
+        <div class="grid grid-cols-3 gap-1 text-[10px]">
+          <button onclick="applyNichePreset('base')" class="preset-pill px-1.5 py-1 rounded-md border border-slate-200 bg-white hover:border-blue-400 truncate" data-preset="base" data-active="true">Cơ sở</button>
+          <button onclick="applyNichePreset('n1_l')" class="preset-pill px-1.5 py-1 rounded-md border border-slate-200 bg-white hover:border-blue-400 truncate" data-preset="n1_l">N1: l độc lập</button>
+          <button onclick="applyNichePreset('n2_reinit')" class="preset-pill px-1.5 py-1 rounded-md border border-slate-200 bg-white hover:border-blue-400 truncate" data-preset="n2_reinit">N2: Re-init</button>
+          <button onclick="applyNichePreset('n3_cos')" class="preset-pill px-1.5 py-1 rounded-md border border-slate-200 bg-white hover:border-blue-400 truncate" data-preset="n3_cos">N3: Cosine</button>
+          <button onclick="applyNichePreset('n4_k6')" class="preset-pill px-1.5 py-1 rounded-md border border-slate-200 bg-white hover:border-blue-400 truncate" data-preset="n4_k6">N4: K=6 đèn</button>
+          <button onclick="applyNichePreset('ext_turn')" class="preset-pill px-1.5 py-1 rounded-md border border-amber-200 bg-amber-50/70 hover:border-amber-400 text-amber-900 truncate" data-preset="ext_turn">+ Phạt cua</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- =================================================================== -->
+    <!-- CENTER PANEL: INTERACTIVE MAP CANVAS + REPLAY DOCK                  -->
+    <!-- =================================================================== -->
+    <section class="flex-1 min-w-0 lg:h-full flex flex-col bg-white border border-slate-200 rounded-xl p-2.5 gap-2 shadow-xs overflow-hidden">
+
+      <!-- Slim Top Map Bar -->
+      <div class="shrink-0 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+        <!-- Modes -->
+        <div class="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+          <button onclick="setToolMode('edit')" class="mode-pill px-2 py-0.5 rounded-md font-semibold text-slate-600 transition" data-mode="edit" data-active="true">Kéo thả</button>
+          <button onclick="setToolMode('draw')" class="mode-pill px-2 py-0.5 rounded-md font-semibold text-slate-600 transition" data-mode="draw" data-active="false">Vẽ đường</button>
+          <button onclick="setToolMode('measure')" class="mode-pill px-2 py-0.5 rounded-md font-semibold text-slate-600 transition" data-mode="measure" data-active="false">Thước đo</button>
+        </div>
+
+        <!-- Layer Toggles -->
+        <div class="flex flex-wrap items-center gap-2.5 text-slate-700 font-medium">
+          <label class="flex items-center gap-1 cursor-pointer"><input id="chkSwarm" type="checkbox" checked class="accent-slate-700" /> Đàn xám</label>
+          <label class="flex items-center gap-1 cursor-pointer"><input id="chkOverall" type="checkbox" class="accent-blue-600" /> Best Overall</label>
+          <label class="flex items-center gap-1 cursor-pointer"><input id="chkHeatmap" type="checkbox" class="accent-emerald-600" /> Heatmap sóng</label>
+          <label class="flex items-center gap-1 cursor-pointer"><input id="chkSignals" type="checkbox" class="accent-indigo-600" /> Nhãn trại</label>
+          <label class="flex items-center gap-1 cursor-pointer"><input id="chkUserPath" type="checkbox" checked class="accent-rose-600" /> Nét tự vẽ</label>
+        </div>
+
+        <!-- Status Badges -->
+        <div class="flex items-center gap-1.5">
+          <span id="dirtyBadge" class="hidden px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300" title="Bạn vừa sửa bản đồ hoặc tham số sau lần chạy gần nhất">Đã sửa đề</span>
+          <span id="gateBadge" class="hidden px-2 py-0.5 rounded-full text-[10px] font-bold bg-violet-100 text-violet-800 border border-violet-300">Qua khe</span>
+          <span id="statusBadge" class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold tracking-wide"></span>
+        </div>
+      </div>
+
+      <!-- Responsive Auto-Square Canvas Container -->
+      <div id="mapContainer" class="flex-1 min-h-[300px] lg:min-h-0 flex items-center justify-center relative bg-slate-50/80 rounded-lg border border-slate-200 overflow-hidden p-1.5">
+        <canvas id="mapCanvas" class="rounded-md shadow-xs bg-white border border-slate-200/80"></canvas>
+
+        <!-- Floating Top-Left Micro HUD -->
+        <div class="pointer-events-none absolute top-2 left-2 bg-white/85 backdrop-blur-xs border border-slate-200/90 rounded-lg px-2 py-1 text-[10px] text-slate-600 shadow-xs flex items-center gap-2">
+          <span id="cursorHud" class="font-mono font-bold text-slate-800 tabular-nums">( -- , -- )</span>
+          <span class="text-slate-300">|</span>
+          <span id="hintHud" class="hidden sm:inline">Kéo bão/trại/đèn/S/T/khe · Cuộn chuột trên đèn để chỉnh pin</span>
+        </div>
+
+        <!-- Floating Measure HUD -->
+        <div id="measureHud" class="hidden pointer-events-none absolute top-2 right-2 bg-slate-900/90 text-white rounded-lg px-2.5 py-1 text-[11px] font-mono shadow-sm"></div>
+
+        <!-- Floating Drawn Path Comparison Bar -->
+        <div id="drawnCompareBox" class="hidden absolute bottom-2 left-2 right-2 bg-amber-50/95 backdrop-blur-xs border border-amber-300 rounded-lg px-2.5 py-1.5 text-[11px] shadow-sm flex flex-wrap items-center justify-between gap-2">
+          <div class="min-w-0">
+            <span class="font-bold text-amber-900">Đường tự vẽ:</span>
+            <span id="drawnStatus" class="font-mono font-bold ml-1"></span>
+            <span id="drawnMetrics" class="font-mono text-[10px] text-slate-700 ml-1.5"></span>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button onclick="applyDrawnToSolution()" class="px-2 py-0.5 rounded bg-amber-600 hover:bg-amber-700 text-white font-semibold text-[10px]">Nạp làm nghiệm</button>
+            <button onclick="clearDrawnPath()" class="px-2 py-0.5 rounded border border-amber-300 bg-white hover:bg-amber-100 text-amber-900 font-medium text-[10px]">Xóa nét vẽ</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Slim Bottom Replay Dock -->
+      <div class="shrink-0 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 flex flex-wrap sm:flex-nowrap items-center gap-2 text-[11px]">
+        <button id="btnReplayPlay" onclick="toggleReplayPlay()" disabled class="shrink-0 px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-900 text-white font-semibold disabled:opacity-40 transition">Phát Replay</button>
+        <div class="shrink-0 flex items-center gap-1">
+          <button onclick="jumpFrameFraction(0)" class="px-1.5 py-0.5 rounded border border-slate-200 bg-white hover:bg-slate-100 font-mono text-[10px]">0%</button>
+          <button onclick="jumpFrameFraction(0.05)" class="px-1.5 py-0.5 rounded border border-slate-200 bg-white hover:bg-slate-100 font-mono text-[10px]">5%</button>
+          <button onclick="jumpFrameFraction(0.2)" class="px-1.5 py-0.5 rounded border border-slate-200 bg-white hover:bg-slate-100 font-mono text-[10px]">20%</button>
+          <button onclick="jumpFrameFraction(0.5)" class="px-1.5 py-0.5 rounded border border-slate-200 bg-white hover:bg-slate-100 font-mono text-[10px]">50%</button>
+          <button onclick="jumpFrameFraction(1)" class="px-1.5 py-0.5 rounded border border-slate-200 bg-white hover:bg-slate-100 font-mono text-[10px]">100%</button>
+        </div>
+        <input id="replaySlider" type="range" min="0" max="0" value="0" disabled class="flex-1 min-w-[80px] accent-blue-600 disabled:opacity-40" />
+        <span id="iterReadout" class="shrink-0 font-mono font-bold text-slate-700 text-[10px] tabular-nums">Chế độ chỉnh tay</span>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- RIGHT PANEL: KPI HUD + 6-TAB DIAGNOSTICS & VERIFICATION LAB         -->
+    <!-- =================================================================== -->
+    <section class="w-full lg:w-[415px] shrink-0 lg:h-full flex flex-col gap-2 overflow-hidden">
+
+      <!-- Top Compact KPI & Battery HUD -->
+      <div class="shrink-0 bg-white border border-slate-200 rounded-xl p-2.5 shadow-xs space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <span class="text-xs font-bold text-slate-800 truncate">Nghiệm hiển thị</span>
+            <span id="sourceBadge" class="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] font-mono font-semibold text-slate-600">Chỉnh tay</span>
+          </div>
+          <div class="flex items-baseline gap-1 shrink-0">
+            <span class="text-[11px] font-semibold text-slate-500">J =</span>
+            <span id="kpiScore" class="text-base font-mono font-extrabold tabular-nums"></span>
+          </div>
+        </div>
+
+        <!-- 4 Compact Metric Tiles -->
+        <div class="grid grid-cols-4 gap-1.5 text-[11px]">
+          <div class="bg-slate-50 border border-slate-200/80 rounded-lg px-2 py-1.5">
+            <div class="text-[9px] font-semibold uppercase text-slate-500">Utility U</div>
+            <div id="kpiU" class="font-mono font-bold text-slate-900 tabular-nums"></div>
+            <div id="kpiUmin" class="text-[9px] font-mono text-slate-500 tabular-nums truncate"></div>
+          </div>
+          <div class="bg-slate-50 border border-slate-200/80 rounded-lg px-2 py-1.5">
+            <div class="text-[9px] font-semibold uppercase text-slate-500">Dài L</div>
+            <div id="kpiL" class="font-mono font-bold text-slate-900 tabular-nums"></div>
+            <div id="kpiBase" class="text-[9px] font-mono text-slate-500 tabular-nums truncate"></div>
+          </div>
+          <div class="bg-slate-50 border border-slate-200/80 rounded-lg px-2 py-1.5">
+            <div class="text-[9px] font-semibold uppercase text-slate-500">Phạt bão</div>
+            <div id="kpiCol" class="font-mono font-bold text-slate-900 tabular-nums"></div>
+            <div id="kpiClearance" class="text-[9px] font-mono text-slate-500 tabular-nums truncate"></div>
+          </div>
+          <div class="bg-slate-50 border border-slate-200/80 rounded-lg px-2 py-1.5">
+            <div class="text-[9px] font-semibold uppercase text-slate-500">Phạt pin</div>
+            <div id="kpiOver" class="font-mono font-bold text-slate-900 tabular-nums"></div>
+            <div id="kpiExtra" class="text-[9px] font-mono text-slate-500 tabular-nums truncate"></div>
+          </div>
+        </div>
+
+        <!-- Segmented Battery Bar -->
+        <div class="space-y-1">
+          <div class="flex justify-between font-mono text-[10px] tabular-nums">
+            <span id="batText" class="text-slate-600"></span>
+            <span id="batRemain" class="font-bold"></span>
+          </div>
+          <div class="w-full h-2.5 bg-slate-100 border border-slate-200 rounded-full overflow-hidden flex">
+            <div id="barFlight" class="h-full bg-blue-500 transition-all duration-150"></div>
+            <div id="barLamps" class="h-full bg-amber-400 transition-all duration-150"></div>
+            <div id="barOver" class="h-full bg-rose-500 transition-all duration-150"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Multi-Tab Diagnostics & Verification Lab -->
+      <div class="flex-1 min-h-0 flex flex-col bg-white border border-slate-200 rounded-xl p-2.5 shadow-xs overflow-hidden">
+        <!-- 6 Compact Tabs -->
+        <div class="shrink-0 grid grid-cols-6 gap-1 pb-2 border-b border-slate-100 text-[10px]">
+          <button onclick="switchRightTab('convergence')" class="right-tab py-1 px-1 rounded-md border border-slate-200 bg-slate-50 text-slate-700 font-semibold truncate transition" data-rtab="convergence" data-active="true">Hội tụ</button>
+          <button onclick="switchRightTab('energy')" class="right-tab py-1 px-1 rounded-md border border-slate-200 bg-slate-50 text-slate-700 font-semibold truncate transition" data-rtab="energy" data-active="false">Pin &amp; Trại</button>
+          <button onclick="switchRightTab('curves')" class="right-tab py-1 px-1 rounded-md border border-slate-200 bg-slate-50 text-slate-700 font-semibold truncate transition" data-rtab="curves" data-active="false">Công thức</button>
+          <button onclick="switchRightTab('batch')" class="right-tab py-1 px-1 rounded-md border border-slate-200 bg-slate-50 text-slate-700 font-semibold truncate transition" data-rtab="batch" data-active="false">30 Seed</button>
+          <button onclick="switchRightTab('verify')" class="right-tab py-1 px-1 rounded-md border border-slate-200 bg-slate-50 text-slate-700 font-semibold truncate transition" data-rtab="verify" data-active="false">Kiểm chứng</button>
+          <button onclick="switchRightTab('details')" class="right-tab py-1 px-1 rounded-md border border-slate-200 bg-slate-50 text-slate-700 font-semibold truncate transition" data-rtab="details" data-active="false">Chi tiết</button>
+        </div>
+
+        <!-- TAB 1: CONVERGENCE & WOA OPERATORS -->
+        <div id="rtab-convergence" class="rtab-pane flex-1 min-h-0 flex flex-col gap-2 pt-2">
+          <div class="flex-1 min-h-0 flex flex-col gap-1">
+            <div class="shrink-0 flex justify-between items-center text-[10px]">
+              <span class="font-bold text-slate-700">Hội tụ điểm J (xanh dương) &amp; Utility U (xanh lá)</span>
+              <span id="convMeta" class="font-mono text-slate-500"></span>
+            </div>
+            <div class="flex-1 min-h-[120px] relative">
+              <canvas id="convCanvas" class="w-full h-full rounded-lg border border-slate-200"></canvas>
+            </div>
+          </div>
+          <div class="flex-1 min-h-0 flex flex-col gap-1">
+            <div class="shrink-0 flex justify-between items-center text-[10px]">
+              <span class="font-bold text-slate-700">Tỷ lệ hợp lệ trong đàn &amp; 3 nhánh WOA</span>
+              <span id="branchMeta" class="font-mono text-slate-500"></span>
+            </div>
+            <div class="flex-1 min-h-[110px] relative">
+              <canvas id="branchCanvas" class="w-full h-full rounded-lg border border-slate-200"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: ENERGY & PER-CAMP SATISFACTION -->
+        <div id="rtab-energy" class="rtab-pane hidden flex-1 min-h-0 flex flex-col gap-2 pt-2">
+          <div class="flex-1 min-h-0 flex flex-col gap-1">
+            <div class="shrink-0 flex justify-between text-[10px]">
+              <span class="font-bold text-slate-700">Mức hữu dụng bão hòa u_m từng trại</span>
+              <span class="font-mono text-slate-500">Đường đứt: TB trọng số U</span>
+            </div>
+            <div class="flex-1 min-h-[120px] relative">
+              <canvas id="campBarCanvas" class="w-full h-full rounded-lg border border-slate-200"></canvas>
+            </div>
+          </div>
+          <div class="flex-1 min-h-0 flex flex-col gap-1">
+            <div class="shrink-0 flex justify-between text-[10px]">
+              <span class="font-bold text-slate-700">Phân bổ túi pin chung (Bay / Đèn / Tổng)</span>
+              <span class="font-mono text-rose-600">Đường đỏ: Ngân sách</span>
+            </div>
+            <div class="flex-1 min-h-[110px] relative">
+              <canvas id="pinBarCanvas" class="w-full h-full rounded-lg border border-slate-200"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 3: FORMULA CURVES (DECAY, SATURATION, SCHEDULE a(t)) -->
+        <div id="rtab-curves" class="rtab-pane hidden flex-1 min-h-0 flex flex-col gap-2 pt-2">
+          <div class="flex-1 min-h-0 grid grid-cols-2 gap-2">
+            <div class="flex flex-col gap-1 min-h-0">
+              <span class="shrink-0 text-[10px] font-bold text-slate-700 truncate">Suy giảm 1/(1+(d/R)²)</span>
+              <div class="flex-1 min-h-[100px]"><canvas id="decayCanvas" class="w-full h-full rounded-lg border border-slate-200"></canvas></div>
+            </div>
+            <div class="flex flex-col gap-1 min-h-0">
+              <span class="shrink-0 text-[10px] font-bold text-slate-700 truncate">Bão hòa 1-exp(-α·I)</span>
+              <div class="flex-1 min-h-[100px]"><canvas id="satCanvas" class="w-full h-full rounded-lg border border-slate-200"></canvas></div>
+            </div>
+          </div>
+          <div class="flex-1 min-h-0 flex flex-col gap-1">
+            <div class="shrink-0 flex justify-between text-[10px]">
+              <span class="font-bold text-slate-700">Đối chiếu 4 lịch giảm tham số a(t)</span>
+              <span class="font-mono text-indigo-600">Nét đậm: Đang chọn</span>
+            </div>
+            <div class="flex-1 min-h-[100px]"><canvas id="aSchedCanvas" class="w-full h-full rounded-lg border border-slate-200"></canvas></div>
+          </div>
+        </div>
+
+        <!-- TAB 4: MULTI-SEED BATCH & PAIRED COMPARISON -->
+        <div id="rtab-batch" class="rtab-pane hidden flex-1 min-h-0 flex flex-col gap-2 pt-2 text-[11px]">
+          <div class="shrink-0 flex flex-wrap items-center gap-1.5">
+            <label class="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-md px-1.5 py-0.5 text-[10px]">
+              <span class="font-semibold text-slate-600">Seeds:</span>
+              <input id="cfgBatchSeeds" type="number" min="5" max="100" value="30" class="w-10 bg-transparent font-mono font-bold text-slate-800 focus:outline-none text-right" />
+            </label>
+            <button id="btnBatchStart" onclick="startBatchRun()" class="px-2 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-[10px]">Chạy Batch</button>
+            <button id="btnBatchCancel" onclick="cancelBatchRun()" disabled class="px-2 py-1 rounded-md border border-rose-200 bg-rose-50 text-rose-700 font-semibold text-[10px] disabled:opacity-40">Hủy</button>
+            <button id="btnSaveCompare" onclick="saveCurrentBatchToCompare()" disabled class="px-2 py-1 rounded-md border border-blue-200 bg-blue-50 text-blue-700 font-semibold text-[10px] disabled:opacity-40">Lưu so sánh</button>
+            <button id="btnExportCsv" onclick="exportBatchCSV()" disabled class="px-2 py-1 rounded-md border border-slate-200 bg-white text-slate-700 font-medium text-[10px] disabled:opacity-40">Xuất CSV</button>
+            <button onclick="clearCompareList()" class="ml-auto px-1.5 py-1 rounded-md text-slate-400 hover:text-rose-600 text-[10px]" title="Xóa danh sách so sánh">Xóa DS</button>
+          </div>
+
+          <div id="batchStatus" class="shrink-0 text-[10px] font-mono text-slate-500">Nhấn "Chạy Batch" để chạy thống kê nhiều seed độc lập.</div>
+
+          <!-- 3-Stat Summary + Quick Seed Picks -->
+          <div id="batchSummaryBox" class="hidden shrink-0 grid grid-cols-3 gap-1.5 font-mono"></div>
+          <div id="batchSeedPicks" class="hidden shrink-0 flex flex-wrap items-center gap-1 text-[10px]"></div>
+
+          <!-- Comparison Mean ± SD Bar Chart -->
+          <div class="shrink-0 h-28 relative">
+            <canvas id="compareCanvas" class="w-full h-full rounded-lg border border-slate-200"></canvas>
+          </div>
+
+          <!-- Scrollable Comparison & Paired Delta-U Tables -->
+          <div class="flex-1 min-h-0 overflow-y-auto thin-scroll space-y-2 border-t border-slate-100 pt-1.5">
+            <div>
+              <div class="text-[10px] font-bold text-slate-600 mb-0.5">Bảng tổng hợp các cấu hình đã lưu</div>
+              <table class="w-full text-[10px] text-left border-collapse">
+                <thead>
+                  <tr class="border-b border-slate-200 text-slate-500">
+                    <th class="py-0.5"># / Cấu hình</th>
+                    <th class="py-0.5 text-right">Hợp lệ</th>
+                    <th class="py-0.5 text-right">Overall</th>
+                    <th class="py-0.5 text-right">Khe</th>
+                    <th class="py-0.5 text-right">U (TB±SD)</th>
+                  </tr>
+                </thead>
+                <tbody id="compareTable" class="font-mono divide-y divide-slate-100 tabular-nums"></tbody>
+              </table>
+            </div>
+            <div id="pairedSection" class="hidden">
+              <div class="text-[10px] font-bold text-indigo-700 mb-0.5">Ghép cặp cùng seed so với #1 (paired.csv)</div>
+              <table class="w-full text-[10px] text-left border-collapse">
+                <thead>
+                  <tr class="border-b border-slate-200 text-slate-500">
+                    <th class="py-0.5">Biến thể</th>
+                    <th class="py-0.5 text-right">Cùng HL</th>
+                    <th class="py-0.5 text-right">Chỉ BT/Gốc</th>
+                    <th class="py-0.5 text-right">&Delta;U (TB±SD)</th>
+                  </tr>
+                </thead>
+                <tbody id="pairedTable" class="font-mono divide-y divide-slate-100 tabular-nums"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 5: FULL VERIFICATION LAB (UNIT + CIRCLE_CHECK + K-EMBED + BENCHMARKS) -->
+        <div id="rtab-verify" class="rtab-pane hidden flex-1 min-h-0 flex flex-col gap-2 pt-2 text-[11px] overflow-y-auto thin-scroll">
+          <!-- Section A: Unit Checks, Independent Geometry & K-Embedding -->
+          <div class="rounded-lg border border-slate-200 bg-slate-50/70 p-2 space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-bold text-slate-800 text-[11px]">A. Kiểm thử Đơn vị, Hình học Độc lập &amp; Nhúng K</span>
+              <button onclick="runVerificationSuite()" class="px-2 py-0.5 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-[10px]">Chạy kiểm định ngay</button>
+            </div>
+            <div id="verifyResultsList" class="space-y-1 text-[10px] font-mono text-slate-600">
+              <div>Nhấn nút trên để chạy độc lập: <span class="text-slate-800">circle_check()</span> (PT bậc hai), toàn bộ unit test của <span class="text-slate-800">kiem_tra.py</span>, và kiểm chứng bất biến <span class="text-slate-800">K-embedding</span>.</div>
+            </div>
+          </div>
+
+          <!-- Section B: Benchmark Suite (Original Domain vs Origin-Shifted [0,1]) -->
+          <div class="rounded-lg border border-slate-200 bg-slate-50/70 p-2 space-y-1.5 flex-1 flex flex-col min-h-0">
+            <div class="flex flex-wrap items-center justify-between gap-1.5">
+              <span class="font-bold text-slate-800 text-[11px]">B. Benchmark: Miền gốc vs Dời gốc [0,1]</span>
+              <div class="flex items-center gap-1 text-[10px]">
+                <select id="benchT" class="px-1 py-0.5 rounded border border-slate-200 bg-white font-mono">
+                  <option value="300" selected>T=300</option>
+                  <option value="500">T=500</option>
+                </select>
+                <select id="benchSeeds" class="px-1 py-0.5 rounded border border-slate-200 bg-white font-mono">
+                  <option value="5" selected>5 seed</option>
+                  <option value="15">15 seed</option>
+                  <option value="30">30 seed</option>
+                </select>
+                <button id="btnRunBench" onclick="runBenchmarkSuite()" class="px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-900 text-white font-semibold">Chạy</button>
+              </div>
+            </div>
+            <div id="benchStatus" class="text-[10px] text-slate-500">Chứng minh thiên lệch dời gốc (<span class="font-mono">C·X* - X</span>) khi nén Sphere 30D về <span class="font-mono">[0, 1]</span> (đáy tại 0.5).</div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-[10px] text-left border-collapse">
+                <thead>
+                  <tr class="border-b border-slate-200 text-slate-500">
+                    <th class="py-0.5">Hàm (Miền)</th>
+                    <th class="py-0.5 text-right">Ngưỡng</th>
+                    <th class="py-0.5 text-right">Đạt</th>
+                    <th class="py-0.5 text-right">f TB</th>
+                  </tr>
+                </thead>
+                <tbody id="benchTable" class="font-mono divide-y divide-slate-200/70 tabular-nums">
+                  <tr><td colspan="4" class="py-2 text-center text-slate-400 font-sans">Chưa chạy benchmark</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 6: DETAILED WAYPOINTS & CAMPS TABLES -->
+        <div id="rtab-details" class="rtab-pane hidden flex-1 min-h-0 flex flex-col gap-2 pt-2 text-[11px]">
+          <div class="flex-1 min-h-0 flex flex-col">
+            <div class="shrink-0 flex justify-between items-center mb-1">
+              <span class="font-bold text-slate-700 text-[10px]">Chi tiết M điểm bay &amp; đèn (nhấp chọn · sửa trực tiếp pin)</span>
+              <span id="wpCountNote" class="font-mono text-[10px] text-slate-500"></span>
+            </div>
+            <div class="flex-1 min-h-0 overflow-y-auto thin-scroll border border-slate-200 rounded-lg">
+              <table class="w-full text-[10px] text-left border-collapse">
+                <thead class="sticky top-0 bg-slate-50 border-b border-slate-200 text-slate-500">
+                  <tr>
+                    <th class="py-1 px-1.5">#</th>
+                    <th class="py-1 px-1 text-right">x</th>
+                    <th class="py-1 px-1 text-right">y</th>
+                    <th class="py-1 px-1 text-right">Pin đề xuất</th>
+                    <th class="py-1 px-1.5 text-right">Phát thực</th>
+                  </tr>
+                </thead>
+                <tbody id="wpTable" class="font-mono divide-y divide-slate-100 tabular-nums"></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="flex-1 min-h-0 flex flex-col">
+            <div class="shrink-0 font-bold text-slate-700 text-[10px] mb-1">Chi tiết các trại cứu trợ</div>
+            <div class="flex-1 min-h-0 overflow-y-auto thin-scroll border border-slate-200 rounded-lg">
+              <table class="w-full text-[10px] text-left border-collapse">
+                <thead class="sticky top-0 bg-slate-50 border-b border-slate-200 text-slate-500">
+                  <tr>
+                    <th class="py-1 px-1.5">Trại</th>
+                    <th class="py-1 px-1 text-right">w_m</th>
+                    <th class="py-1 px-1 text-right">I_m</th>
+                    <th class="py-1 px-1 text-right">u_m</th>
+                    <th class="py-1 px-1.5 text-right">Đóng góp U</th>
+                  </tr>
+                </thead>
+                <tbody id="campTable" class="font-mono divide-y divide-slate-100 tabular-nums"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+  </main>
+
+  <!-- Non-blocking Toast Message Box (No alert/confirm!) -->
+  <div id="toastBox" class="pointer-events-none fixed bottom-4 right-4 z-50 opacity-0 translate-y-2 max-w-sm px-3.5 py-2 rounded-lg bg-slate-900 text-white text-xs font-medium shadow-lg border border-slate-700"></div>
+
+<script>
+/* ============================================================================
+ * 1. DETERMINISTIC PRNG (Mulberry32) & SCENARIO PRESETS
+ * ==========================================================================*/
+class MulberryPRNG {
+  constructor(seed) {
+    this.state = (seed >>> 0) || 1;
+  }
+  random() {
+    let t = (this.state += 0x6D2B79F5);
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+}
+
+const DEFAULT_CAMPS = [
+  { name: "C1", x: 12, y: 70, weight: 12 },
+  { name: "C2", x: 20, y: 25, weight: 18 },
+  { name: "C3", x: 38, y: 31, weight: 15 },
+  { name: "C4", x: 43, y: 85, weight: 20 },
+  { name: "C5", x: 61, y: 43, weight: 16 },
+  { name: "C6", x: 65, y: 83, weight: 12 },
+  { name: "C7", x: 84, y: 63, weight: 18 },
+  { name: "C8", x: 90, y: 22, weight: 14 },
+];
+
+const SCENARIOS = {
+  co_ban: {
+    name: "Ca A · Cơ bản",
+    storms: [
+      { name: "V1", x: 28, y: 48, r: 11 },
+      { name: "V2", x: 51, y: 66, r: 12 },
+      { name: "V3", x: 73, y: 40, r: 11 },
+    ],
+    gate: null
+  },
+  khe_hep: {
+    name: "Ca B · Khe hẹp (24)",
+    storms: [
+      { name: "V1", x: 40, y: 20, r: 16 },
+      { name: "V2", x: 40, y: 80, r: 16 },
+      { name: "V3", x: 73, y: 50, r: 11 },
+    ],
+    gate: { x: 40, y_min: 38, y_max: 62 }
+  },
+  khe_hep_goc: {
+    name: "Ca B · Khe gốc (6)",
+    storms: [
+      { name: "V1", x: 40, y: 29, r: 16 },
+      { name: "V2", x: 40, y: 71, r: 16 },
+      { name: "V3", x: 73, y: 50, r: 11 },
+    ],
+    gate: { x: 40, y_min: 47, y_max: 53 }
+  },
+  chan_duong: {
+    name: "Ca C · Chắn đường",
+    storms: [
+      { name: "V1", x: 28, y: 50, r: 14 },
+      { name: "V2", x: 50, y: 50, r: 14 },
+      { name: "V3", x: 72, y: 50, r: 14 },
+    ],
+    gate: null
+  }
+};
+
+/* ============================================================================
+ * 2. GLOBAL APPLICATION STATE
+ * ==========================================================================*/
+let currentScenarioKey = "khe_hep";
+let problemState = {
+  start: [0, 50],
+  target: [100, 50],
+  camps: JSON.parse(JSON.stringify(DEFAULT_CAMPS)),
+  storms: JSON.parse(JSON.stringify(SCENARIOS.khe_hep.storms)),
+  gate: { x: 40, y_min: 38, y_max: 62 },
+  gateEnabled: true
+};
+
+// Dynamic 3*M vector displayed on map
+let manualWhale = [
+  12, 62, 12,  18, 38, 14,  34, 46, 10,  46, 48, 12,  54, 46, 12,
+  58, 34, 12,  80, 32, 10,  88, 52, 14,  90, 34, 12,  95, 44, 8
+];
+
+let toolMode = "edit";       // 'edit' | 'draw' | 'measure'
+let leftTab = "algo";        // 'algo' | 'problem' | 'map'
+let rightTab = "convergence";// 'convergence' | 'energy' | 'curves' | 'batch' | 'verify' | 'details'
+let selection = null;        // { type: 'wp'|'storm'|'camp'|'start'|'target', index? }
+let hoveredWp = -1;
+let dragInfo = null;
+let drawnPoints = [];
+let measureSeg = null;       // { a: [x,y], b: [x,y] }
+
+let currentRun = null;       // Completed or active WOA session
+let currentPop = null;       // Population shown as grey lines (ALWAYS repaired & evaluated)
+let currentFrameIdx = -1;    // -1 = manual inspection mode
+let isDirty = false;         // True if user modified map/config after last run
+
+// Unified live animation & replay & batch cancellation state
+let liveCtrl = { active: false, paused: false, rafId: null };
+let replayTimer = null;
+let batchCtrl = { active: false, cancelled: false };
+let lastBatch = null;
+let compareList = [];
+
+// Offscreen canvas for fast 50x50 heatmap rendering
+const heatmapOffscreen = document.createElement("canvas");
+heatmapOffscreen.width = 50;
+heatmapOffscreen.height = 50;
+
+let toastTimer = null;
+function showToast(msg) {
+  const el = document.getElementById("toastBox");
+  el.textContent = msg;
+  el.classList.remove("opacity-0", "translate-y-2");
+  el.classList.add("opacity-100", "translate-y-0");
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    el.classList.add("opacity-0", "translate-y-2");
+    el.classList.remove("opacity-100", "translate-y-0");
+  }, 2800);
+}
+
+/* ============================================================================
+ * 3. CONFIGURATION READER & DYNAMIC M RESAMPLING
+ * ==========================================================================*/
+function resampleWhaleToM(oldWhale, targetM, start, target) {
+  const oldM = Math.floor(oldWhale.length / 3);
+  if (oldM === targetM) return oldWhale.slice();
+  const pts = [start];
+  for (let k = 0; k < oldM; k++) pts.push([oldWhale[3 * k], oldWhale[3 * k + 1]]);
+  pts.push(target);
+  const avgEnergy = oldM > 0
+    ? oldWhale.filter((_, i) => i % 3 === 2).reduce((a, b) => a + b, 0) / oldM
+    : 12;
+
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + dist(pts[i - 1], pts[i]));
+  const total = cum[cum.length - 1];
+  const out = [];
+  for (let k = 1; k <= targetM; k++) {
+    const targetDist = (k / (targetM + 1)) * total;
+    let seg = 0;
+    while (seg < cum.length - 2 && cum[seg + 1] < targetDist) seg++;
+    const segLen = cum[seg + 1] - cum[seg];
+    const f = segLen > 1e-9 ? (targetDist - cum[seg]) / segLen : 0;
+    const x = Math.max(0, Math.min(100, pts[seg][0] + f * (pts[seg + 1][0] - pts[seg][0])));
+    const y = Math.max(0, Math.min(100, pts[seg][1] + f * (pts[seg + 1][1] - pts[seg][1])));
+    out.push(Math.round(x * 10) / 10, Math.round(y * 10) / 10, Math.round(avgEnergy * 10) / 10);
+  }
+  return out;
+}
+
+function readConfig() {
+  const N = Math.max(4, Math.min(200, parseInt(document.getElementById("cfgN").value, 10) || 30));
+  const T = Math.max(10, Math.min(5000, parseInt(document.getElementById("cfgT").value, 10) || 800));
+  const seed = Math.max(1, parseInt(document.getElementById("cfgSeed").value, 10) || 7);
+  const M = Math.max(3, Math.min(20, parseInt(document.getElementById("cfgM").value, 10) || 10));
+
+  // Keep K clamped to [1, M]
+  const kInput = document.getElementById("cfgK");
+  kInput.max = String(M);
+  let K = Math.max(1, Math.min(M, parseInt(kInput.value, 10) || M));
+  if (parseInt(kInput.value, 10) > M) kInput.value = String(M);
+
+  // Sync manualWhale length dynamically to 3*M
+  if (manualWhale.length !== 3 * M) {
+    manualWhale = resampleWhaleToM(manualWhale, M, problemState.start, problemState.target);
+    if (selection && selection.type === "wp" && selection.index >= M) selection = null;
+  }
+
+  const budget = Math.max(10, parseFloat(document.getElementById("cfgBudget").value) || 220);
+  const beacon_max = Math.max(1, parseFloat(document.getElementById("cfgBeaconMax").value) || 25);
+  const flight_cost = Math.max(0, parseFloat(document.getElementById("cfgFlightCost").value) || 0.45);
+  const signal_range = Math.max(0.5, parseFloat(document.getElementById("cfgSignalRange").value) || 18);
+  const safety = Math.max(0, parseFloat(document.getElementById("cfgSafety").value) || 2);
+  const alpha = Math.max(0.001, parseFloat(document.getElementById("cfgAlpha").value) || 0.1);
+  const length_weight = Math.max(0, parseFloat(document.getElementById("cfgLenW").value) || 0.12);
+  const collision_weight = Math.max(0, parseFloat(document.getElementById("cfgColW").value) || 100);
+  const battery_weight = Math.max(0, parseFloat(document.getElementById("cfgBatW").value) || 30);
+  const map_weight = Math.max(0, parseFloat(document.getElementById("cfgMapW").value) || 100);
+
+  // Live Teacher Extensions (all 0/false by default for exact baseline parity)
+  const turn_weight = Math.max(0, parseFloat(document.getElementById("cfgTurnW").value) || 0);
+  const gate_weight = Math.max(0, parseFloat(document.getElementById("cfgGateW").value) || 0);
+  const storm_blocks_signal = document.getElementById("cfgStormBlocksSignal").checked;
+
+  const b = Math.max(0.05, parseFloat(document.getElementById("cfgB").value) || 1.0);
+  const pThresh = Math.max(0, Math.min(1, parseFloat(document.getElementById("cfgP").value) || 0.5));
+  const a_mode = document.getElementById("cfgAMode").value;
+  const l_mode = document.getElementById("cfgLMode").value;
+  const l_range = document.getElementById("cfgLRange").value;
+  const boundary = document.getElementById("cfgBoundary").value;
+  const update_mode = document.getElementById("cfgUpdateMode").value;
+  const xrand_mode = document.getElementById("cfgXrandMode").value;
+
+  const gateEnabled = document.getElementById("cfgGateEnabled").checked;
+  problemState.gateEnabled = gateEnabled;
+  if (problemState.gate) {
+    const gx = parseFloat(document.getElementById("cfgGateX").value);
+    const gymin = parseFloat(document.getElementById("cfgGateYmin").value);
+    const gymax = parseFloat(document.getElementById("cfgGateYmax").value);
+    if (Number.isFinite(gx)) problemState.gate.x = Math.max(1, Math.min(99, gx));
+    if (Number.isFinite(gymin) && Number.isFinite(gymax) && gymin < gymax) {
+      problemState.gate.y_min = Math.max(0, Math.min(99, gymin));
+      problemState.gate.y_max = Math.max(problemState.gate.y_min + 1, Math.min(100, gymax));
+    }
+  }
+
+  // Update dynamic dimension indicators
+  document.getElementById("dimCountLabel").textContent = `${3 * M} biến`;
+  document.getElementById("headerDimsBadge").textContent = `${3 * M} biến · Pin ${budget}`;
+  document.getElementById("algoEvalPreview").textContent = (N * T).toLocaleString("vi-VN");
+
+  return {
+    settings: {
+      population: N, iterations: T, seed,
+      a_mode, l_mode, l_range, boundary, update_mode, xrand_mode,
+      b, pThresh
+    },
+    problem: {
+      name: SCENARIOS[currentScenarioKey]?.name || "Tùy chỉnh",
+      slots: M,
+      start: [...problemState.start],
+      target: [...problemState.target],
+      camps: problemState.camps.map(c => ({ ...c })),
+      storms: problemState.storms.map(s => ({ ...s })),
+      gate: gateEnabled && problemState.gate ? { ...problemState.gate } : null,
+      active_lights: K,
+      budget,
+      beacon_max,
+      flight_cost,
+      signal_range,
+      safety,
+      alpha,
+      length_weight,
+      collision_weight,
+      battery_weight,
+      map_weight,
+      turn_weight,
+      gate_weight,
+      storm_blocks_signal
+    }
+  };
+}
+
+function syncUIWithConfig(problem, settings) {
+  if (settings) {
+    document.getElementById("cfgN").value = settings.population ?? 30;
+    document.getElementById("cfgT").value = settings.iterations ?? 800;
+    document.getElementById("cfgSeed").value = settings.seed ?? 7;
+    document.getElementById("cfgAMode").value = settings.a_mode ?? "linear";
+    document.getElementById("cfgLMode").value = settings.l_mode ?? "shared_l";
+    document.getElementById("cfgLRange").value = settings.l_range ?? "matlab";
+    document.getElementById("cfgBoundary").value = settings.boundary ?? "clip";
+    document.getElementById("cfgUpdateMode").value = settings.update_mode ?? "inplace";
+    document.getElementById("cfgXrandMode").value = settings.xrand_mode ?? "per_dim";
+    document.getElementById("cfgB").value = settings.b ?? 1.0;
+    document.getElementById("cfgP").value = settings.pThresh ?? 0.5;
+  }
+  if (problem) {
+    const M = problem.slots || 10;
+    document.getElementById("cfgM").value = M;
+    document.getElementById("cfgK").max = String(M);
+    document.getElementById("cfgK").value = Math.min(M, problem.active_lights ?? M);
+    document.getElementById("cfgBudget").value = problem.budget ?? 220;
+    document.getElementById("cfgBeaconMax").value = problem.beacon_max ?? 25;
+    document.getElementById("cfgFlightCost").value = problem.flight_cost ?? 0.45;
+    document.getElementById("cfgSignalRange").value = problem.signal_range ?? 18;
+    document.getElementById("cfgSafety").value = problem.safety ?? 2;
+    document.getElementById("cfgAlpha").value = problem.alpha ?? 0.1;
+    document.getElementById("cfgLenW").value = problem.length_weight ?? 0.12;
+    document.getElementById("cfgColW").value = problem.collision_weight ?? 100;
+    document.getElementById("cfgBatW").value = problem.battery_weight ?? 30;
+    document.getElementById("cfgMapW").value = problem.map_weight ?? 100;
+    document.getElementById("cfgTurnW").value = problem.turn_weight ?? 0;
+    document.getElementById("cfgGateW").value = problem.gate_weight ?? 0;
+    document.getElementById("cfgStormBlocksSignal").checked = Boolean(problem.storm_blocks_signal);
+
+    problemState.start = [...(problem.start || [0, 50])];
+    problemState.target = [...(problem.target || [100, 50])];
+    problemState.camps = (problem.camps || DEFAULT_CAMPS).map(c => ({
+      name: c.name, x: c.x, y: c.y, weight: c.weight ?? c.w ?? 15
+    }));
+    problemState.storms = (problem.storms || []).map(s => ({ ...s }));
+    if (problem.gate) {
+      problemState.gate = { ...problem.gate };
+      problemState.gateEnabled = true;
+      document.getElementById("cfgGateEnabled").checked = true;
+      document.getElementById("cfgGateX").value = problem.gate.x;
+      document.getElementById("cfgGateYmin").value = problem.gate.y_min;
+      document.getElementById("cfgGateYmax").value = problem.gate.y_max;
+    } else {
+      problemState.gateEnabled = false;
+      document.getElementById("cfgGateEnabled").checked = false;
+    }
+  }
+}
+
+/* ============================================================================
+ * 4. CORE GEOMETRY, ENERGY, SIGNAL & EVALUATION ENGINE (EXACT n1..n4 PORT)
+ * ==========================================================================*/
+function dist(a, b) {
+  return Math.hypot(b[0] - a[0], b[1] - a[1]);
+}
+
+function closestPointOnSegment(p, a, b) {
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const sq = dx * dx + dy * dy;
+  if (sq === 0) return [a[0], a[1]];
+  const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / sq));
+  return [a[0] + t * dx, a[1] + t * dy];
+}
+
+function distanceToSegment(p, a, b) {
+  return dist(p, closestPointOnSegment(p, a, b));
+}
+
+function decodeWhale(whale, problem) {
+  const M = problem.slots || Math.floor(whale.length / 3);
+  const beacons = [];
+  for (let k = 0; k < M; k++) {
+    const i = 3 * k;
+    beacons.push({ x: whale[i], y: whale[i + 1], energy: whale[i + 2], proposed: whale[i + 2], active: false });
+  }
+  const K = Math.min(M, problem.active_lights);
+  if (K >= M) {
+    for (let k = 0; k < M; k++) beacons[k].active = true;
+    return beacons;
+  }
+  // Exact greedy selection loop matching n4_hoang_yen_du_lieu.py (ties broken by lower index)
+  for (let pick = 0; pick < K; pick++) {
+    let chosen = -1;
+    for (let k = 0; k < M; k++) {
+      if (!beacons[k].active) {
+        if (chosen === -1 || beacons[k].energy > beacons[chosen].energy) chosen = k;
+      }
+    }
+    if (chosen !== -1) beacons[chosen].active = true;
+  }
+  for (let k = 0; k < M; k++) {
+    if (!beacons[k].active) beacons[k].energy = 0;
+  }
+  return beacons;
+}
+
+function crossesGate(points, problem) {
+  if (!problem.gate) return false;
+  const g = problem.gate;
+  for (let i = 0; i < points.length - 1; i++) {
+    const a = points[i], b = points[i + 1];
+    if (a[0] < g.x && g.x <= b[0]) {
+      const frac = (g.x - a[0]) / (b[0] - a[0]);
+      const y = a[1] + frac * (b[1] - a[1]);
+      if (g.y_min <= y && y <= g.y_max) return true;
+    }
+  }
+  return false;
+}
+
+function computeTurnAngles(points) {
+  let totalRad = 0;
+  for (let i = 1; i < points.length - 1; i++) {
+    const u = [points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]];
+    const v = [points[i + 1][0] - points[i][0], points[i + 1][1] - points[i][1]];
+    const lu = Math.hypot(u[0], u[1]);
+    const lv = Math.hypot(v[0], v[1]);
+    if (lu > 1e-9 && lv > 1e-9) {
+      const cosT = Math.max(-1, Math.min(1, (u[0] * v[0] + u[1] * v[1]) / (lu * lv)));
+      totalRad += Math.acos(cosT);
+    }
+  }
+  return totalRad;
+}
+
+function evaluateWhale(whale, problem) {
+  const M = problem.slots || Math.floor(whale.length / 3);
+  const beacons = decodeWhale(whale, problem);
+  const points = [problem.start];
+  let box_ok = true;
+  let map_violation = 0;
+
+  for (let k = 0; k < M; k++) {
+    const b = beacons[k];
+    points.push([b.x, b.y]);
+    const xVal = whale[3 * k], yVal = whale[3 * k + 1], eVal = whale[3 * k + 2];
+    if (!Number.isFinite(xVal) || xVal < 0 || xVal > 100) box_ok = false;
+    if (!Number.isFinite(yVal) || yVal < 0 || yVal > 100) box_ok = false;
+    if (!Number.isFinite(eVal) || eVal < 0 || eVal > problem.beacon_max) box_ok = false;
+    for (const val of [b.x, b.y]) {
+      const ex = Math.max(0, -val, val - 100) / 100;
+      map_violation += ex * ex;
+    }
+  }
+  points.push(problem.target);
+
+  // Path geometry (n1)
+  let length = 0, collision = 0;
+  let clearance = problem.storms.length ? Infinity : null;
+  const bad_segments = [];
+  const hits = [];
+  for (let i = 0; i < points.length - 1; i++) {
+    const a = points[i], b = points[i + 1];
+    length += dist(a, b);
+    let bad = false;
+    for (const storm of problem.storms) {
+      const safeR = storm.r + problem.safety;
+      const nearest = closestPointOnSegment([storm.x, storm.y], a, b);
+      const d = dist([storm.x, storm.y], nearest);
+      const gap = d - safeR;
+      if (clearance === null || gap < clearance) clearance = gap;
+      if (gap < -1e-9) {
+        bad = true;
+        hits.push({ cx: storm.x, cy: storm.y, nx: nearest[0], ny: nearest[1] });
+      }
+      const depth = Math.max(0, -gap) / safeR;
+      collision += depth * depth;
+    }
+    if (bad) bad_segments.push(i);
+  }
+
+  // Energy (n2)
+  const flight = problem.flight_cost * length;
+  let lamps = 0;
+  for (let k = 0; k < M; k++) lamps += beacons[k].energy;
+  const total = flight + lamps;
+  const over = Math.max(0, total - problem.budget) / problem.budget;
+
+  // Signal (n2 + optional storm-blocking extension)
+  const rangeSq = problem.signal_range * problem.signal_range;
+  const blockSig = Boolean(problem.storm_blocks_signal);
+  let weighted_sat = 0, weight_sum = 0;
+  const campStats = problem.camps.map(c => {
+    let level = 0;
+    for (let k = 0; k < M; k++) {
+      const b = beacons[k];
+      if (b.energy <= 0) continue;
+      const dx = b.x - c.x, dy = b.y - c.y;
+      let contrib = b.energy / (1 + (dx * dx + dy * dy) / rangeSq);
+      if (blockSig && problem.storms.length > 0) {
+        for (const s of problem.storms) {
+          if (distanceToSegment([s.x, s.y], [b.x, b.y], [c.x, c.y]) < s.r) {
+            contrib *= 0.2; // 80% attenuation through storm core
+            break;
+          }
+        }
+      }
+      level += contrib;
+    }
+    const sat = 1 - Math.exp(-problem.alpha * level);
+    weighted_sat += c.weight * sat;
+    weight_sum += c.weight;
+    return { ...c, level, sat, contrib: 0 };
+  });
+  const utility_sat = weight_sum > 0 ? weighted_sat / weight_sum : 0;
+  for (const c of campStats) c.contrib = weight_sum > 0 ? (c.weight * c.sat) / weight_sum : 0;
+  const minimum_service = campStats.length ? Math.min(...campStats.map(c => c.sat)) : 0;
+
+  // Turn penalty extension (0 by default)
+  const turnRad = problem.turn_weight > 0 ? computeTurnAngles(points) : 0;
+  const turnPenalty = (problem.turn_weight || 0) * turnRad;
+
+  // Gate penalty extension (0 by default)
+  const rawGateCross = crossesGate(points, problem);
+  const gatePenalty = (problem.gate && (problem.gate_weight || 0) > 0 && !rawGateCross)
+    ? problem.gate_weight
+    : 0;
+
+  // Combined objective (n3)
+  const base_score = -utility_sat + problem.length_weight * (length / 100) + turnPenalty;
+  const colPenalty = problem.collision_weight * collision;
+  const overPenalty = problem.battery_weight * over * over;
+  const mapPenalty = (problem.map_weight ?? 100) * map_violation;
+  const penalty = colPenalty + overPenalty + mapPenalty + gatePenalty;
+
+  const geometry_ok = clearance === null || clearance >= -1e-9;
+  const energy_ok = total <= problem.budget + 1e-7;
+  const valid = box_ok && geometry_ok && energy_ok;
+  const through_gate = valid && rawGateCross;
+
+  return {
+    score: base_score + penalty,
+    base_score,
+    penalty,
+    colPenalty,
+    overPenalty,
+    mapPenalty,
+    turnPenalty,
+    turnRad,
+    gatePenalty,
+    valid,
+    box_ok,
+    geometry_ok,
+    energy_ok,
+    through_gate,
+    beacons,
+    points,
+    length,
+    collision,
+    clearance,
+    bad_segments,
+    hits,
+    flight,
+    lamps,
+    total,
+    over,
+    utility_sat,
+    minimum_service,
+    campStats
+  };
+}
+
+/* ============================================================================
+ * 5. WOA CORE LOOP (EXACT WOA.m PARITY + GENERAL BENCHMARK SUPPORT)
+ * ==========================================================================*/
+function getBounds(problem) {
+  if ("dimensions" in problem) {
+    return [
+      Array(problem.dimensions).fill(problem.lower),
+      Array(problem.dimensions).fill(problem.upper)
+    ];
+  }
+  const M = problem.slots || 10;
+  const lb = [], ub = [];
+  for (let k = 0; k < M; k++) {
+    lb.push(0, 0, 0);
+    ub.push(100, 100, problem.beacon_max);
+  }
+  return [lb, ub];
+}
+
+function getAValue(t, total, mode) {
+  const u = t / total;
+  if (mode === "linear") return 2 - 2 * u;
+  if (mode === "cosine") return 1 + Math.cos(Math.PI * u);
+  if (mode === "quadratic") return 2 * (1 - u) * (1 - u);
+  if (mode === "exp") return 2 * Math.exp(-3 * u);
+  return 2 - 2 * u;
+}
+
+function repairPopulation(pop, lb, ub, mode, bRng) {
+  let changed = 0;
+  const dim = lb.length;
+  for (let i = 0; i < pop.length; i++) {
+    const w = pop[i];
+    for (let j = 0; j < dim; j++) {
+      if (w[j] < lb[j] || w[j] > ub[j]) {
+        changed++;
+        if (mode === "clip") {
+          w[j] = Math.max(lb[j], Math.min(ub[j], w[j]));
+        } else if (mode === "reinit") {
+          w[j] = lb[j] + bRng.random() * (ub[j] - lb[j]);
+        } else {
+          // reflect inside [lb, ub]
+          const span = ub[j] - lb[j];
+          if (span <= 0) {
+            w[j] = lb[j];
+          } else {
+            let v = w[j];
+            if (v < lb[j]) v = lb[j] + (lb[j] - v);
+            if (v > ub[j]) v = ub[j] - (v - ub[j]);
+            w[j] = Math.max(lb[j], Math.min(ub[j], v));
+          }
+        }
+      }
+    }
+  }
+  return changed;
+}
+
+function createWOASession(problem, settings, evalFn = evaluateWhale) {
+  const rng = new MulberryPRNG(settings.seed);
+  const bRng = new MulberryPRNG(settings.seed + 1000003);
+  const lRng = new MulberryPRNG(settings.seed + 2000003);
+  const [lb, ub] = getBounds(problem);
+  const dim = lb.length;
+  const pop = [];
+  for (let i = 0; i < settings.population; i++) {
+    const w = new Array(dim);
+    for (let j = 0; j < dim; j++) w[j] = lb[j] + rng.random() * (ub[j] - lb[j]);
+    pop.push(w);
+  }
+  return {
+    evalFn, problem, settings, rng, bRng, lRng, lb, ub, dim, pop,
+    lastEvaluatedPop: null,
+    t: 0,
+    evaluations: 0,
+    best_overall: null,
+    best_valid: null,
+    best_gate: null,
+    first_valid_iter: null,
+    history: [],
+    snapshots: [],
+    counts: { search: 0, encircle: 0, spiral: 0, boundary_changes: 0 }
+  };
+}
+
+function stepWOA(st, saveSnapshot = true) {
+  const { evalFn, problem, settings, pop, lb, ub, dim, rng, bRng, lRng, t } = st;
+  const total = settings.iterations;
+  if (t >= total) return false;
+
+  // 1. Repair population at the START of iteration t (exact WOA.m)
+  st.counts.boundary_changes += repairPopulation(pop, lb, ub, settings.boundary, bRng);
+
+  // 2. Evaluate all N whales
+  let validInPop = 0;
+  for (let i = 0; i < pop.length; i++) {
+    const w = pop[i];
+    const rep = evalFn(w, problem);
+    st.evaluations++;
+    if (!st.best_overall || rep.score < st.best_overall.evaluation.score) {
+      st.best_overall = { position: w.slice(), evaluation: rep };
+    }
+    if (rep.valid) {
+      validInPop++;
+      if (st.first_valid_iter === null) st.first_valid_iter = t;
+      if (!st.best_valid || rep.base_score < st.best_valid.evaluation.base_score) {
+        st.best_valid = { position: w.slice(), evaluation: rep };
+      }
+      if (rep.through_gate) {
+        if (!st.best_gate || rep.base_score < st.best_gate.evaluation.base_score) {
+          st.best_gate = { position: w.slice(), evaluation: rep };
+        }
+      }
+    }
+  }
+
+  // CRITICAL FIX: Store repaired & evaluated population BEFORE update_population!
+  // This guarantees Live view & final_population NEVER display unevaluated out-of-bounds whales.
+  st.lastEvaluatedPop = pop.map(w => w.slice());
+
+  const stride = total <= 150 ? 1 : Math.max(1, Math.floor(total / 120));
+  if (saveSnapshot && (t % stride === 0 || t === total - 1)) {
+    const chosen = st.best_valid || st.best_overall;
+    st.snapshots.push({
+      iteration: t,
+      evaluations: st.evaluations,
+      population: st.lastEvaluatedPop,
+      position: chosen.position.slice(),
+      overall_position: st.best_overall.position.slice(),
+      valid: st.best_valid !== null
+    });
+  }
+
+  // 3. Update population positions (exact WOA.m + configurable variants)
+  const iterCounts = { search: 0, encircle: 0, spiral: 0 };
+  const leader = st.best_overall.position;
+  const a = getAValue(t, total, settings.a_mode);
+  const a2 = settings.l_range === "paper" ? -1.0 : (-1 - t / total);
+  const refSource = settings.update_mode === "sync" ? pop.map(w => w.slice()) : pop;
+
+  for (let i = 0; i < pop.length; i++) {
+    const r1 = rng.random();
+    const r2 = rng.random();
+    const A = 2 * a * r1 - a;
+    const C = 2 * r2;
+    const b = settings.b;
+    const l = (a2 - 1) * rng.random() + 1;
+    const p = rng.random();
+
+    if (p >= settings.pThresh) iterCounts.spiral++;
+    else if (Math.abs(A) >= 1) iterCounts.search++;
+    else iterCounts.encircle++;
+
+    const srcRow = settings.update_mode === "sync" ? refSource[i] : pop[i];
+    const whaleRandIdx = Math.floor(pop.length * rng.random());
+
+    for (let j = 0; j < dim; j++) {
+      if (p < settings.pThresh) {
+        let refVal;
+        if (Math.abs(A) >= 1) {
+          const idx = settings.xrand_mode === "per_whale"
+            ? whaleRandIdx
+            : Math.floor(pop.length * rng.random());
+          refVal = refSource[idx][j];
+        } else {
+          refVal = leader[j];
+        }
+        const D = Math.abs(C * refVal - srcRow[j]);
+        pop[i][j] = refVal - A * D;
+      } else {
+        let thisL = l;
+        if (settings.l_mode === "independent_l" && j > 0) {
+          thisL = (a2 - 1) * lRng.random() + 1;
+        }
+        const D = Math.abs(leader[j] - srcRow[j]);
+        pop[i][j] = leader[j] + D * Math.exp(b * thisL) * Math.cos(2 * Math.PI * thisL);
+      }
+    }
+  }
+
+  st.counts.search += iterCounts.search;
+  st.counts.encircle += iterCounts.encircle;
+  st.counts.spiral += iterCounts.spiral;
+
+  st.history.push({
+    iteration: t,
+    best_score: st.best_overall.evaluation.score,
+    utility_sat: st.best_valid ? st.best_valid.evaluation.utility_sat : null,
+    valid_ratio: validInPop / pop.length,
+    search_ratio: iterCounts.search / pop.length,
+    encircle_ratio: iterCounts.encircle / pop.length,
+    spiral_ratio: iterCounts.spiral / pop.length
+  });
+
+  st.t++;
+  return st.t < total;
+}
+
+/* ============================================================================
+ * 6. UNIFIED EXECUTION CONTROLLERS (LIVE / INSTANT / REPLAY / BATCH)
+ * ==========================================================================*/
+function stopAllPlayback() {
+  if (liveCtrl.rafId) cancelAnimationFrame(liveCtrl.rafId);
+  liveCtrl.active = false;
+  liveCtrl.paused = false;
+  liveCtrl.rafId = null;
+  document.getElementById("btnPauseLive").disabled = true;
+  document.getElementById("btnPauseLive").textContent = "Tạm dừng";
+
+  if (replayTimer) {
+    clearInterval(replayTimer);
+    replayTimer = null;
+  }
+  document.getElementById("btnReplayPlay").textContent = "Phát Replay";
+}
+
+function tickLive() {
+  if (!liveCtrl.active || liveCtrl.paused || !currentRun) return;
+  const speed = parseInt(document.getElementById("cfgLiveSpeed").value, 10) || 4;
+  let more = true;
+  for (let s = 0; s < speed && more; s++) {
+    more = stepWOA(currentRun, true);
+  }
+  const showOverall = document.getElementById("chkOverall").checked;
+  const chosen = showOverall
+    ? currentRun.best_overall
+    : (currentRun.best_valid || currentRun.best_overall);
+  if (chosen) manualWhale = chosen.position.slice();
+  currentPop = currentRun.lastEvaluatedPop;
+  currentFrameIdx = currentRun.snapshots.length - 1;
+  document.getElementById("iterReadout").textContent =
+    `Live: ${currentRun.t}/${currentRun.settings.iterations} · ${currentRun.evaluations.toLocaleString("vi-VN")} chấm`;
+  renderAll();
+
+  if (more) {
+    liveCtrl.rafId = requestAnimationFrame(tickLive);
+  } else {
+    finishRunUI();
+  }
+}
+
+function startLiveRun() {
+  stopAllPlayback();
+  const { settings, problem } = readConfig();
+  currentRun = createWOASession(problem, settings);
+  isDirty = false;
+  liveCtrl.active = true;
+  liveCtrl.paused = false;
+  document.getElementById("btnPauseLive").disabled = false;
+  document.getElementById("btnPauseLive").textContent = "Tạm dừng";
+  document.getElementById("btnReplayPlay").disabled = true;
+  liveCtrl.rafId = requestAnimationFrame(tickLive);
+}
+
+function togglePauseLive() {
+  if (!liveCtrl.active) return;
+  liveCtrl.paused = !liveCtrl.paused;
+  document.getElementById("btnPauseLive").textContent = liveCtrl.paused ? "Tiếp tục" : "Tạm dừng";
+  if (!liveCtrl.paused) {
+    liveCtrl.rafId = requestAnimationFrame(tickLive);
+  } else if (liveCtrl.rafId) {
+    cancelAnimationFrame(liveCtrl.rafId);
+    liveCtrl.rafId = null;
+  }
+}
+
+function runInstantSingle() {
+  stopAllPlayback();
+  const { settings, problem } = readConfig();
+  const st = createWOASession(problem, settings);
+  while (stepWOA(st, true)) {}
+  currentRun = st;
+  isDirty = false;
+  finishRunUI();
+}
+
+function finishRunUI() {
+  liveCtrl.active = false;
+  liveCtrl.paused = false;
+  liveCtrl.rafId = null;
+  document.getElementById("btnPauseLive").disabled = true;
+  document.getElementById("btnPauseLive").textContent = "Tạm dừng";
+  if (!currentRun || !currentRun.snapshots.length) return;
+  const slider = document.getElementById("replaySlider");
+  slider.max = String(currentRun.snapshots.length - 1);
+  slider.value = String(currentRun.snapshots.length - 1);
+  slider.disabled = false;
+  document.getElementById("btnReplayPlay").disabled = false;
+  applyReplayFrame(currentRun.snapshots.length - 1);
+}
+
+function applyReplayFrame(idx) {
+  if (!currentRun || !currentRun.snapshots[idx]) return;
+  currentFrameIdx = idx;
+  const snap = currentRun.snapshots[idx];
+  const showOverall = document.getElementById("chkOverall").checked;
+  manualWhale = (showOverall ? snap.overall_position : snap.position).slice();
+  currentPop = snap.population;
+  document.getElementById("replaySlider").value = String(idx);
+  document.getElementById("iterReadout").textContent =
+    `Lượt ${snap.iteration}/${currentRun.settings.iterations - 1} · ${(snap.evaluations || ((snap.iteration + 1) * currentRun.settings.population)).toLocaleString("vi-VN")} chấm`;
+  renderAll();
+}
+
+function jumpFrameFraction(f) {
+  if (!currentRun || !currentRun.snapshots.length) return;
+  const idx = Math.round(f * (currentRun.snapshots.length - 1));
+  applyReplayFrame(idx);
+}
+
+function toggleReplayPlay() {
+  if (!currentRun || !currentRun.snapshots.length) return;
+  if (replayTimer) {
+    clearInterval(replayTimer);
+    replayTimer = null;
+    document.getElementById("btnReplayPlay").textContent = "Phát Replay";
+    return;
+  }
+  let idx = parseInt(document.getElementById("replaySlider").value, 10) || 0;
+  if (idx >= currentRun.snapshots.length - 1) idx = 0;
+  document.getElementById("btnReplayPlay").textContent = "Dừng";
+  replayTimer = setInterval(() => {
+    applyReplayFrame(idx);
+    idx++;
+    if (idx >= currentRun.snapshots.length) {
+      clearInterval(replayTimer);
+      replayTimer = null;
+      document.getElementById("btnReplayPlay").textContent = "Phát Replay";
+    }
+  }, 55);
+}
+
+/* ============================================================================
+ * 7. MULTI-SEED BATCH, PAIRED DELTA-U & CSV EXPORT
+ * ==========================================================================*/
+function meanStd(arr) {
+  if (!arr.length) return { mean: null, std: null };
+  const m = arr.reduce((a, b) => a + b, 0) / arr.length;
+  if (arr.length < 2) return { mean: m, std: 0 };
+  const v = arr.reduce((a, x) => a + (x - m) ** 2, 0) / (arr.length - 1);
+  return { mean: m, std: Math.sqrt(v) };
+}
+
+function startBatchRun() {
+  if (batchCtrl.active) return;
+  stopAllPlayback();
+  switchRightTab("batch");
+
+  const numSeeds = Math.max(5, Math.min(100, parseInt(document.getElementById("cfgBatchSeeds").value, 10) || 30));
+  document.getElementById("cfgBatchSeeds").value = String(numSeeds);
+
+  const { settings, problem } = readConfig();
+  const frozenProblem = JSON.parse(JSON.stringify(problem));
+  const frozenSettings = { ...settings };
+
+  batchCtrl.active = true;
+  batchCtrl.cancelled = false;
+  document.getElementById("btnBatchStart").disabled = true;
+  document.getElementById("btnRunBatchHeader").disabled = true;
+  document.getElementById("btnBatchCancel").disabled = false;
+  document.getElementById("btnSaveCompare").disabled = true;
+  document.getElementById("btnExportCsv").disabled = true;
+
+  const statusEl = document.getElementById("batchStatus");
+  const runs = [];
+  let seed = 1;
+
+  function nextChunk() {
+    if (batchCtrl.cancelled) {
+      batchCtrl.active = false;
+      document.getElementById("btnBatchStart").disabled = false;
+      document.getElementById("btnRunBatchHeader").disabled = false;
+      document.getElementById("btnBatchCancel").disabled = true;
+      statusEl.textContent = `Đã hủy ở seed ${runs.length}/${numSeeds}.`;
+      return;
+    }
+    const chunkEnd = Math.min(numSeeds + 1, seed + 2);
+    for (; seed < chunkEnd; seed++) {
+      const s = { ...frozenSettings, seed };
+      const st = createWOASession(frozenProblem, s);
+      while (stepWOA(st, false)) {}
+      runs.push({
+        seed,
+        valid: st.best_valid !== null,
+        overall_valid: st.best_overall.evaluation.valid,
+        gate_found: st.best_gate !== null,
+        overall_score: st.best_overall.evaluation.score,
+        utility_sat: st.best_valid ? st.best_valid.evaluation.utility_sat : null,
+        base_score: st.best_valid ? st.best_valid.evaluation.base_score : null,
+        u_min: st.best_valid ? st.best_valid.evaluation.minimum_service : null,
+        length: st.best_valid ? st.best_valid.evaluation.length : null,
+        energy: st.best_valid ? st.best_valid.evaluation.total : null,
+        first_valid_iter: st.first_valid_iter,
+        best_valid_pos: st.best_valid ? st.best_valid.position.slice() : null
+      });
+    }
+    statusEl.textContent = `Đang chạy thống kê: ${runs.length}/${numSeeds} seed (N=${frozenSettings.population}, T=${frozenSettings.iterations})...`;
+    if (seed <= numSeeds) {
+      setTimeout(nextChunk, 0);
+    } else {
+      batchCtrl.active = false;
+      document.getElementById("btnBatchStart").disabled = false;
+      document.getElementById("btnRunBatchHeader").disabled = false;
+      document.getElementById("btnBatchCancel").disabled = true;
+      summarizeBatch(runs, frozenProblem, frozenSettings, numSeeds);
+    }
+  }
+  nextChunk();
+}
+
+function cancelBatchRun() {
+  if (batchCtrl.active) batchCtrl.cancelled = true;
+}
+
+function summarizeBatch(runs, problem, settings, numSeeds) {
+  const validRuns = runs.filter(r => r.valid);
+  const validN = validRuns.length;
+  const overallN = runs.filter(r => r.overall_valid).length;
+  const gateN = runs.filter(r => r.gate_found).length;
+  const uStats = meanStd(validRuns.map(r => r.utility_sat));
+  const uMinStats = meanStd(validRuns.map(r => r.u_min));
+
+  const sorted = [...validRuns].sort((a, b) => a.base_score - b.base_score);
+  let bestR = null, typR = null, worstR = null;
+  if (sorted.length) {
+    bestR = sorted[0];
+    worstR = sorted[sorted.length - 1];
+    const mid = Math.floor(sorted.length / 2);
+    const med = sorted.length % 2
+      ? sorted[mid].base_score
+      : 0.5 * (sorted[mid - 1].base_score + sorted[mid].base_score);
+    typR = sorted.reduce(
+      (acc, r) => Math.abs(r.base_score - med) < Math.abs(acc.base_score - med) ? r : acc,
+      sorted[0]
+    );
+  }
+
+  const extTag = (problem.turn_weight > 0 ? `+turn` : "") +
+                 (problem.gate_weight > 0 ? `+gate` : "") +
+                 (problem.storm_blocks_signal ? `+blk` : "");
+  const label = `${settings.a_mode.slice(0,3)}/${settings.l_mode === "independent_l" ? "indL" : "shL"}/${settings.boundary.slice(0,4)} K${problem.active_lights}${extTag}`;
+
+  lastBatch = {
+    label, numSeeds, problem, settings,
+    validN, overallN, gateN, uStats, uMinStats,
+    bestR, typR, worstR, runs
+  };
+
+  document.getElementById("batchStatus").textContent =
+    `Hoàn tất ${numSeeds} seed · ${problem.name} (N=${settings.population}, T=${settings.iterations}, M=${problem.slots}, K=${problem.active_lights}).`;
+  document.getElementById("btnSaveCompare").disabled = false;
+  document.getElementById("btnExportCsv").disabled = false;
+
+  const box = document.getElementById("batchSummaryBox");
+  box.classList.remove("hidden");
+  box.innerHTML = `
+    <div class="bg-slate-50 border border-slate-200 rounded-lg p-1.5">
+      <div class="text-[9px] text-slate-500">Hợp lệ / Overall</div>
+      <div class="font-bold text-xs text-slate-900">${validN}/${numSeeds} · ${overallN}/${numSeeds}</div>
+    </div>
+    <div class="bg-slate-50 border border-slate-200 rounded-lg p-1.5">
+      <div class="text-[9px] text-slate-500">Utility U (TB±SD)</div>
+      <div class="font-bold text-xs text-emerald-700">${uStats.mean !== null ? uStats.mean.toFixed(3) + "±" + uStats.std.toFixed(3) : "—"}</div>
+    </div>
+    <div class="bg-slate-50 border border-slate-200 rounded-lg p-1.5">
+      <div class="text-[9px] text-slate-500">Qua khe / u_min</div>
+      <div class="font-bold text-xs text-indigo-700">${problem.gate ? gateN + "/" + numSeeds : "—"} · ${uMinStats.mean !== null ? uMinStats.mean.toFixed(3) : "—"}</div>
+    </div>
+  `;
+
+  const picks = document.getElementById("batchSeedPicks");
+  if (sorted.length) {
+    picks.classList.remove("hidden");
+    picks.innerHTML = `
+      <span class="font-semibold text-slate-600">Xem seed:</span>
+      <button onclick="inspectBatchSeed('best')" class="px-1.5 py-0.5 rounded border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 font-medium">Tốt nhất (#${bestR.seed})</button>
+      <button onclick="inspectBatchSeed('typ')" class="px-1.5 py-0.5 rounded border border-blue-200 bg-blue-50 text-blue-800 hover:bg-blue-100 font-medium">Trung vị (#${typR.seed})</button>
+      <button onclick="inspectBatchSeed('worst')" class="px-1.5 py-0.5 rounded border border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100 font-medium">Kém nhất (#${worstR.seed})</button>
+    `;
+  } else {
+    picks.classList.add("hidden");
+  }
+  showToast(`Đã xong thống kê ${numSeeds} seed (${validN}/${numSeeds} hợp lệ).`);
+}
+
+// BUG FIX: Restores EXACT problem & settings of lastBatch before re-running the inspected seed
+function inspectBatchSeed(which) {
+  if (!lastBatch) return;
+  const pick = which === "best" ? lastBatch.bestR : which === "typ" ? lastBatch.typR : lastBatch.worstR;
+  if (!pick) return;
+  const restoredSettings = { ...lastBatch.settings, seed: pick.seed };
+  syncUIWithConfig(lastBatch.problem, restoredSettings);
+  runInstantSingle();
+  showToast(`Đang xem seed ${pick.seed} với đúng cấu hình của batch.`);
+}
+
+function saveCurrentBatchToCompare() {
+  if (!lastBatch) return;
+  compareList.push({ ...lastBatch });
+  renderCompareTab();
+  showToast(`Đã lưu cấu hình #${compareList.length} vào bảng so sánh.`);
+}
+
+function clearCompareList() {
+  compareList = [];
+  renderCompareTab();
+}
+
+function exportBatchCSV() {
+  if (!lastBatch) return;
+  const headers = ["seed", "valid", "overall_valid", "gate_found", "overall_score", "utility_sat", "u_min", "base_score", "length", "energy", "first_valid_iter"];
+  const lines = [headers.join(",")];
+  for (const r of lastBatch.runs) {
+    lines.push([
+      r.seed, r.valid ? 1 : 0, r.overall_valid ? 1 : 0, r.gate_found ? 1 : 0,
+      r.overall_score.toFixed(6),
+      r.utility_sat !== null ? r.utility_sat.toFixed(6) : "",
+      r.u_min !== null ? r.u_min.toFixed(6) : "",
+      r.base_score !== null ? r.base_score.toFixed(6) : "",
+      r.length !== null ? r.length.toFixed(4) : "",
+      r.energy !== null ? r.energy.toFixed(4) : "",
+      r.first_valid_iter !== null ? r.first_valid_iter : ""
+    ].join(","));
+  }
+  const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `woa_batch_${lastBatch.numSeeds}seeds.csv`;
+  a.click();
+  showToast("Đã xuất file CSV chi tiết các seed.");
+}
+
+/* ============================================================================
+ * 8. VERIFICATION LAB (INDEPENDENT CIRCLE_CHECK, UNIT TESTS, K-EMBED, BENCH)
+ * ==========================================================================*/
+// Independent quadratic discriminant circle intersection test (exact port of kiem_tra_ket_qua.py)
+function independentCircleCheck(points, storms, safety) {
+  for (let i = 0; i < points.length - 1; i++) {
+    const [ax, ay] = points[i];
+    const [bx, by] = points[i + 1];
+    const dx = bx - ax, dy = by - ay;
+    const A = dx * dx + dy * dy;
+    for (const s of storms) {
+      const px = ax - s.x, py = ay - s.y;
+      const radius = s.r + safety - 1e-8;
+      const C = px * px + py * py - radius * radius;
+      if (C < -1e-6) return false;
+      if (A < 1e-18) continue;
+      const B = 2 * (px * dx + py * dy);
+      const disc = B * B - 4 * A * C;
+      if (disc > 1e-7) {
+        const left = (-B - Math.sqrt(disc)) / (2 * A);
+        const right = (-B + Math.sqrt(disc)) / (2 * A);
+        if (Math.min(1, right) - Math.max(0, left) >= 1e-7) return false;
+      }
+    }
+  }
+  return true;
+}
+
+function evaluateBenchmark(whale, problem) {
+  let score = 0;
+  if (problem.function === "quadratic") {
+    score = (whale[0] - 7) * (whale[0] - 7);
+  } else if (problem.function === "sphere") {
+    for (let j = 0; j < whale.length; j++) score += whale[j] * whale[j];
+  } else if (problem.function === "sphere_unit01") {
+    // Mapped from [0, 1] back to [-100, 100]: optimum sits at 0.5 instead of origin 0
+    for (let j = 0; j < whale.length; j++) {
+      const realVal = -100 + 200 * whale[j];
+      score += realVal * realVal;
+    }
+  } else {
+    // Rastrigin 30D
+    for (let j = 0; j < whale.length; j++) {
+      score += whale[j] * whale[j] - 10 * Math.cos(2 * Math.PI * whale[j]) + 10;
+    }
+  }
+  return { score, base_score: score, valid: true };
+}
+
+function runVerificationSuite() {
+  const { problem } = readConfig();
+  const ev = evaluateWhale(manualWhale, problem);
+  const checks = [];
+
+  // 1. Independent quadratic circle_check vs n1 distance_to_segment on displayed path
+  const quadOk = independentCircleCheck(ev.points, problem.storms, problem.safety);
+  checks.push({
+    pass: quadOk === ev.geometry_ok,
+    name: "Hình học độc lập (circle_check vs n1)",
+    detail: `Đường hiện tại: n1=${ev.geometry_ok}, PT bậc 2=${quadOk}`
+  });
+
+  // 2. kiem_tra.py: known valid gate route on Ca B Khe gốc
+  const pKhe = {
+    slots: 10, start: [0, 50], target: [100, 50],
+    camps: DEFAULT_CAMPS, storms: SCENARIOS.khe_hep_goc.storms, gate: SCENARIOS.khe_hep_goc.gate,
+    active_lights: 10, budget: 220, beacon_max: 25, flight_cost: 0.45,
+    signal_range: 18, safety: 2, alpha: 0.1, length_weight: 0.12,
+    collision_weight: 100, battery_weight: 30, map_weight: 100,
+    turn_weight: 0, gate_weight: 0, storm_blocks_signal: false
+  };
+  const gateRoute = [[10,50],[20,50],[30,50],[40,50],[50,50],[60,30],[70,30],[80,30],[90,30],[95,40]];
+  const wGate = [];
+  gateRoute.forEach(pt => wGate.push(pt[0], pt[1], 5));
+  const repGate = evaluateWhale(wGate, pKhe);
+  const wBlocked = wGate.slice();
+  wBlocked[1] = 29; wBlocked[4] = 29; wBlocked[7] = 29;
+  const repBlocked = evaluateWhale(wBlocked, pKhe);
+  checks.push({
+    pass: repGate.valid && repGate.through_gate && repGate.total < 220 && !repBlocked.valid,
+    name: "kiem_tra.py: Khe hẹp & Phát hiện va chạm",
+    detail: `Qua khe=${repGate.through_gate}, Pin=${repGate.total.toFixed(1)}, Chặn bão=${!repBlocked.valid}`
+  });
+
+  // 3. Top-K decoding preserves M=10 waypoints & exact active count
+  let topKPass = true;
+  for (const K of [6, 8, 10]) {
+    const beacons = decodeWhale(wGate, { ...pKhe, active_lights: K });
+    const activeCnt = beacons.filter(b => b.active).length;
+    if (activeCnt !== K || beacons.length !== 10) topKPass = false;
+  }
+  checks.push({
+    pass: topKPass,
+    name: "Giải mã Top-K (K=6, 8, 10 giữ 30 biến)",
+    detail: "Đúng số đèn bật, giữ nguyên 10 điểm đường bay"
+  });
+
+  // 4. Schedule a(t) & boundary clip check
+  const a0 = getAValue(0, 800, "linear");
+  const a799 = getAValue(799, 800, "linear");
+  const testPop = [[-5, 0.5, 6]];
+  repairPopulation(testPop, [0, 0, 0], [1, 1, 1], "clip", new MulberryPRNG(7));
+  const clipOk = testPop[0][0] === 0 && testPop[0][1] === 0.5 && testPop[0][2] === 1;
+  checks.push({
+    pass: a0 === 2 && Math.abs(a799 - 0.0025) < 1e-9 && clipOk,
+    name: "Lịch giảm a(t) & Sửa biên clip",
+    detail: `a(0)=${a0}, a(799)=${a799.toFixed(4)}, clip=[${testPop[0].join(",")}]`
+  });
+
+  // 5. Reproducibility & exact N*T evaluation count
+  const benchP = { function: "sphere", dimensions: 30, lower: -100, upper: 100 };
+  const sTest = {
+    population: 30, iterations: 120, seed: 7, a_mode: "linear",
+    l_mode: "shared_l", l_range: "matlab", boundary: "clip",
+    update_mode: "inplace", xrand_mode: "per_dim", b: 1.0, pThresh: 0.5
+  };
+  const r1 = createWOASession(benchP, sTest, evaluateBenchmark);
+  while (stepWOA(r1, false)) {}
+  const r2 = createWOASession(benchP, sTest, evaluateBenchmark);
+  while (stepWOA(r2, false)) {}
+  const reproOk = r1.evaluations === 3600 &&
+                  r1.best_overall.evaluation.score === r2.best_overall.evaluation.score &&
+                  r1.best_overall.evaluation.score < 1e-6;
+  checks.push({
+    pass: reproOk,
+    name: "Tái lập Seed & Đúng N×T lượt chấm",
+    detail: `Evals=${r1.evaluations}, f=${r1.best_overall.evaluation.score.toExponential(2)}`
+  });
+
+  // 6. K-Embedding invariance check (K < M -> K = M)
+  let embedPass = true;
+  let embedDetail = "";
+  const M = problem.slots;
+  if (lastBatch && lastBatch.problem.active_lights < lastBatch.problem.slots) {
+    const bp = lastBatch.problem;
+    const bpFull = { ...bp, active_lights: bp.slots };
+    const valids = lastBatch.runs.filter(r => r.valid && r.best_valid_pos);
+    let maxDiff = 0;
+    for (const r of valids) {
+      const dec = decodeWhale(r.best_valid_pos, bp);
+      const embedded = [];
+      for (const b of dec) embedded.push(b.x, b.y, b.active ? b.energy : 0);
+      const evOrig = evaluateWhale(r.best_valid_pos, bp);
+      const evEmb = evaluateWhale(embedded, bpFull);
+      const diff = Math.abs(evOrig.base_score - evEmb.base_score);
+      maxDiff = Math.max(maxDiff, diff);
+      if (!evEmb.valid || diff > 1e-9) embedPass = false;
+    }
+    embedDetail = `Batch K=${bp.active_lights}→${bp.slots}: ${valids.length} nghiệm, max|Δbase|=${maxDiff.toExponential(1)}`;
+  } else {
+    // Test embedding on current displayed whale with K = Math.min(6, M-1) -> M
+    const testK = Math.max(1, Math.min(6, M - 1));
+    const pSub = { ...problem, active_lights: testK };
+    const pFull = { ...problem, active_lights: M };
+    const dec = decodeWhale(manualWhale, pSub);
+    const embedded = [];
+    for (const b of dec) embedded.push(b.x, b.y, b.active ? b.energy : 0);
+    const evSub = evaluateWhale(manualWhale, pSub);
+    const evEmb = evaluateWhale(embedded, pFull);
+    const diff = Math.abs(evSub.base_score - evEmb.base_score);
+    embedPass = (evSub.valid === evEmb.valid) && diff < 1e-9;
+    embedDetail = `Nhúng K=${testK}→${M} trên đường hiện tại: |Δbase|=${diff.toExponential(1)}`;
+  }
+  checks.push({
+    pass: embedPass,
+    name: "Bất biến nhúng K-Embedding (K → M)",
+    detail: embedDetail
+  });
+
+  const passed = checks.filter(c => c.pass).length;
+  document.getElementById("verifyResultsList").innerHTML = checks.map(c => `
+    <div class="flex items-start gap-1.5 bg-white border ${c.pass ? "border-emerald-200" : "border-rose-200"} rounded px-2 py-1">
+      <span class="shrink-0 font-bold ${c.pass ? "text-emerald-600" : "text-rose-600"}">${c.pass ? "PASS" : "FAIL"}</span>
+      <div class="min-w-0">
+        <div class="font-sans font-semibold text-slate-800">${c.name}</div>
+        <div class="text-[9px] text-slate-500 break-words">${c.detail}</div>
+      </div>
+    </div>
+  `).join("");
+  showToast(`Kiểm định xong: ${passed}/${checks.length} bài kiểm tra đạt.`);
+}
+
+function runBenchmarkSuite() {
+  const T = parseInt(document.getElementById("benchT").value, 10) || 300;
+  const seeds = parseInt(document.getElementById("benchSeeds").value, 10) || 5;
+  const btn = document.getElementById("btnRunBench");
+  const status = document.getElementById("benchStatus");
+  btn.disabled = true;
+
+  const baseSettings = readConfig().settings;
+  const funcs = [
+    { label: "Quadratic 1D [-20,20]", function: "quadratic", dimensions: 1, lower: -20, upper: 20, target: 1e-8 },
+    { label: "Sphere 30D [-100,100]", function: "sphere", dimensions: 30, lower: -100, upper: 100, target: 1e-8 },
+    { label: "Rastrigin 30D [-5.12,5.12]", function: "rastrigin", dimensions: 30, lower: -5.12, upper: 5.12, target: 1e-6 },
+    { label: "Sphere 30D nén [0,1] (x*=0.5)", function: "sphere_unit01", dimensions: 30, lower: 0, upper: 1, target: 1e-8 },
+  ];
+
+  const rows = [];
+  let fIdx = 0;
+  function runNextFunc() {
+    if (fIdx >= funcs.length) {
+      btn.disabled = false;
+      status.textContent = `Hoàn tất Benchmark (N=30, T=${T}, ${seeds} seed/hàm). Chú ý độ lệch của Sphere nén [0,1]!`;
+      document.getElementById("benchTable").innerHTML = rows.map(r => {
+        const isShifted = r.function === "sphere_unit01";
+        const ok = r.passN === seeds;
+        return `
+          <tr class="${isShifted ? "bg-amber-50/70" : ""}">
+            <td class="py-1 font-sans font-medium text-slate-800">${r.label}</td>
+            <td class="py-1 text-right text-slate-500">${r.target.toExponential(0)}</td>
+            <td class="py-1 text-right font-bold ${ok ? "text-emerald-700" : "text-rose-600"}">${r.passN}/${seeds}</td>
+            <td class="py-1 text-right text-slate-800">${r.mean.toExponential(2)}</td>
+          </tr>
+        `;
+      }).join("");
+      return;
+    }
+    const fn = funcs[fIdx];
+    status.textContent = `Đang chạy ${fn.label} (${fIdx + 1}/${funcs.length})...`;
+    setTimeout(() => {
+      const scores = [];
+      let passN = 0;
+      for (let seed = 1; seed <= seeds; seed++) {
+        const s = { ...baseSettings, population: 30, iterations: T, seed };
+        const st = createWOASession(fn, s, evaluateBenchmark);
+        while (stepWOA(st, false)) {}
+        const sc = st.best_overall.evaluation.score;
+        scores.push(sc);
+        if (sc <= fn.target) passN++;
+      }
+      const mean = scores.reduce((a, b) => a + b, 0) / scores.length;
+      rows.push({ ...fn, passN, mean });
+      fIdx++;
+      runNextFunc();
+    }, 10);
+  }
+  runNextFunc();
+}
+
+/* ============================================================================
+ * 9. SCENARIOS, 1-CLICK NICHE PRESETS & OBJECT CRUD
+ * ==========================================================================*/
+function loadScenario(name) {
+  stopAllPlayback();
+  currentScenarioKey = name;
+  const sc = SCENARIOS[name];
+  problemState.storms = JSON.parse(JSON.stringify(sc.storms));
+  problemState.camps = JSON.parse(JSON.stringify(DEFAULT_CAMPS));
+  problemState.start = [0, 50];
+  problemState.target = [100, 50];
+  if (sc.gate) {
+    problemState.gate = { ...sc.gate };
+    problemState.gateEnabled = true;
+    document.getElementById("cfgGateEnabled").checked = true;
+    document.getElementById("cfgGateX").value = sc.gate.x;
+    document.getElementById("cfgGateYmin").value = sc.gate.y_min;
+    document.getElementById("cfgGateYmax").value = sc.gate.y_max;
+  } else {
+    problemState.gateEnabled = false;
+    document.getElementById("cfgGateEnabled").checked = false;
+  }
+
+  document.querySelectorAll(".scen-pill").forEach(b => {
+    b.dataset.active = b.dataset.scen === name ? "true" : "false";
+  });
+
+  currentRun = null;
+  currentPop = null;
+  currentFrameIdx = -1;
+  isDirty = false;
+  document.getElementById("iterReadout").textContent = "Chế độ chỉnh tay";
+  document.getElementById("replaySlider").disabled = true;
+  document.getElementById("btnReplayPlay").disabled = true;
+
+  const base10 = name === "khe_hep"
+    ? [12,62,12, 18,38,14, 34,46,10, 46,48,12, 54,46,12, 58,34,12, 80,32,10, 88,52,14, 90,34,12, 95,44,8]
+    : name === "co_ban"
+      ? [10,56,12, 16,30,14, 38,30,14, 48,38,10, 56,42,12, 62,56,14, 74,58,12, 84,61,14, 89,28,12, 95,40,8]
+      : name === "chan_duong"
+        ? [12,66,12, 24,70,12, 38,72,10, 48,74,14, 58,72,12, 68,72,10, 78,68,12, 88,60,14, 90,34,12, 95,44,8]
+        : [12,62,12, 20,38,14, 34,48,10, 46,50,12, 54,48,12, 58,34,12, 80,32,10, 88,52,14, 90,34,12, 95,44,8];
+
+  const M = parseInt(document.getElementById("cfgM").value, 10) || 10;
+  manualWhale = resampleWhaleToM(base10, M, problemState.start, problemState.target);
+  selection = null;
+  renderAll();
+}
+
+function applyNichePreset(preset) {
+  // Always start from clean baseline for single-factor ablation clarity
+  document.getElementById("cfgAMode").value = "linear";
+  document.getElementById("cfgLMode").value = "shared_l";
+  document.getElementById("cfgLRange").value = "matlab";
+  document.getElementById("cfgBoundary").value = "clip";
+  document.getElementById("cfgUpdateMode").value = "inplace";
+  document.getElementById("cfgXrandMode").value = "per_dim";
+  document.getElementById("cfgM").value = 10;
+  document.getElementById("cfgK").max = "10";
+  document.getElementById("cfgK").value = 10;
+  document.getElementById("cfgTurnW").value = 0;
+  document.getElementById("cfgGateW").value = 0;
+  document.getElementById("cfgStormBlocksSignal").checked = false;
+
+  const labels = {
+    base: "Cơ sở",
+    n1_l: "N1: l độc lập",
+    n2_reinit: "N2: Re-init",
+    n3_cos: "N3: a Cosine",
+    n4_k6: "N4: K=6 đèn",
+    ext_turn: "Mở rộng: Phạt cua"
+  };
+  if (preset === "n1_l") document.getElementById("cfgLMode").value = "independent_l";
+  else if (preset === "n2_reinit") document.getElementById("cfgBoundary").value = "reinit";
+  else if (preset === "n3_cos") document.getElementById("cfgAMode").value = "cosine";
+  else if (preset === "n4_k6") document.getElementById("cfgK").value = 6;
+  else if (preset === "ext_turn") document.getElementById("cfgTurnW").value = 0.05;
+
+  document.querySelectorAll(".preset-pill").forEach(b => {
+    b.dataset.active = b.dataset.preset === preset ? "true" : "false";
+  });
+  document.getElementById("activePresetLabel").textContent = labels[preset] || "Tùy chỉnh";
+  markDirty();
+  renderAll();
+  showToast(`Đã nạp cấu hình: ${labels[preset]}. Nhấn Chạy Live / Nhanh / Batch để xem kết quả.`);
+}
+
+function resetAllDefaults() {
+  stopAllPlayback();
+  document.getElementById("cfgN").value = 30;
+  document.getElementById("cfgT").value = 800;
+  document.getElementById("cfgSeed").value = 7;
+  document.getElementById("cfgB").value = 1.0;
+  document.getElementById("cfgP").value = 0.5;
+  document.getElementById("cfgBudget").value = 220;
+  document.getElementById("cfgBeaconMax").value = 25;
+  document.getElementById("cfgFlightCost").value = 0.45;
+  document.getElementById("cfgSignalRange").value = 18;
+  document.getElementById("cfgSafety").value = 2;
+  document.getElementById("cfgAlpha").value = 0.1;
+  document.getElementById("cfgLenW").value = 0.12;
+  document.getElementById("cfgColW").value = 100;
+  document.getElementById("cfgBatW").value = 30;
+  document.getElementById("cfgMapW").value = 100;
+  applyNichePreset("base");
+  loadScenario("khe_hep");
+  showToast("Đã khôi phục toàn bộ tham số về bản cơ sở chuẩn.");
+}
+
+function addStorm() {
+  const idx = problemState.storms.length + 1;
+  problemState.storms.push({ name: `V${idx}`, x: 50, y: 50, r: 10 });
+  selection = { type: "storm", index: problemState.storms.length - 1 };
+  markDirty();
+  renderAll();
+}
+
+function addCamp() {
+  const idx = problemState.camps.length + 1;
+  problemState.camps.push({ name: `C${idx}`, x: 50, y: 50, weight: 15 });
+  selection = { type: "camp", index: problemState.camps.length - 1 };
+  markDirty();
+  renderAll();
+}
+
+function deleteSelected() {
+  if (!selection) return;
+  if (selection.type === "storm" && problemState.storms.length > 0) {
+    problemState.storms.splice(selection.index, 1);
+    selection = null;
+    markDirty();
+  } else if (selection.type === "camp" && problemState.camps.length > 1) {
+    problemState.camps.splice(selection.index, 1);
+    selection = null;
+    markDirty();
+  }
+  renderAll();
+}
+
+function markDirty() {
+  if (currentRun) isDirty = true;
+}
+
+function setToolMode(mode) {
+  toolMode = mode;
+  document.querySelectorAll(".mode-pill").forEach(b => {
+    b.dataset.active = b.dataset.mode === mode ? "true" : "false";
+  });
+  if (mode !== "measure") {
+    measureSeg = null;
+    document.getElementById("measureHud").classList.add("hidden");
+  }
+  document.getElementById("hintHud").textContent =
+    mode === "draw"
+      ? "Nhấn giữ và vẽ quỹ đạo mẫu từ S tới T để đối chiếu ngay với WOA"
+      : mode === "measure"
+        ? "Kéo giữa 2 điểm bất kỳ trên bản đồ để đo khoảng cách & tỷ lệ sóng"
+        : "Kéo bão/trại/đèn/S/T/khe · Cuộn chuột trên đèn để chỉnh pin";
+  mapCanvas.style.cursor = mode === "edit" ? "default" : "crosshair";
+  renderAll();
+}
+
+function clearDrawnPath() {
+  drawnPoints = [];
+  document.getElementById("drawnCompareBox").classList.add("hidden");
+  renderAll();
+}
+
+function sampleDrawnToWhale(M) {
+  if (drawnPoints.length < 2) return null;
+  const cum = [0];
+  for (let i = 1; i < drawnPoints.length; i++) cum.push(cum[i - 1] + dist(drawnPoints[i - 1], drawnPoints[i]));
+  const total = cum[cum.length - 1];
+  if (total < 1e-6) return null;
+  const w = [];
+  for (let k = 1; k <= M; k++) {
+    const targetDist = (k / (M + 1)) * total;
+    let seg = 0;
+    while (seg < cum.length - 2 && cum[seg + 1] < targetDist) seg++;
+    const segLen = cum[seg + 1] - cum[seg];
+    const f = segLen > 0 ? (targetDist - cum[seg]) / segLen : 0;
+    const x = Math.max(0, Math.min(100, drawnPoints[seg][0] + f * (drawnPoints[seg + 1][0] - drawnPoints[seg][0])));
+    const y = Math.max(0, Math.min(100, drawnPoints[seg][1] + f * (drawnPoints[seg + 1][1] - drawnPoints[seg][1])));
+    const e = manualWhale[3 * (k - 1) + 2] ?? 12;
+    w.push(x, y, e);
+  }
+  return w;
+}
+
+function applyDrawnToSolution() {
+  const M = parseInt(document.getElementById("cfgM").value, 10) || 10;
+  const w = sampleDrawnToWhale(M);
+  if (!w) return;
+  manualWhale = w;
+  currentFrameIdx = -1;
+  document.getElementById("iterReadout").textContent = "Nghiệm từ nét vẽ tay";
+  setToolMode("edit");
+  renderAll();
+}
+
+/* ============================================================================
+ * 10. CANVAS RENDERING: HEATMAP, MAP & DIAGNOSTIC CHARTS
+ * ==========================================================================*/
+const mapCanvas = document.getElementById("mapCanvas");
+const mapContainer = document.getElementById("mapContainer");
+
+function resizeMapCanvasSquare() {
+  const rect = mapContainer.getBoundingClientRect();
+  const avail = Math.max(240, Math.floor(Math.min(rect.width - 12, rect.height - 12)));
+  mapCanvas.style.width = avail + "px";
+  mapCanvas.style.height = avail + "px";
+}
+
+function setupCanvas(canvas) {
+  const dpr = window.devicePixelRatio || 1;
+  const rect = canvas.getBoundingClientRect();
+  if (rect.width < 10 || rect.height < 10) return null;
+  const targetW = Math.round(rect.width * dpr);
+  const targetH = Math.round(rect.height * dpr);
+  if (canvas.width !== targetW || canvas.height !== targetH) {
+    canvas.width = targetW;
+    canvas.height = targetH;
+  }
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { ctx, W: rect.width, H: rect.height };
+}
+
+function renderHeatmap(ctx, toX, toY, ev, problem) {
+  const hctx = heatmapOffscreen.getContext("2d");
+  const img = hctx.createImageData(50, 50);
+  const data = img.data;
+  const rSq = problem.signal_range * problem.signal_range;
+  const alpha = problem.alpha;
+  const activeBeacons = ev.beacons.filter(b => b.energy > 0.01);
+  const blockSig = Boolean(problem.storm_blocks_signal);
+
+  for (let py = 0; py < 50; py++) {
+    const my = 100 - (py + 0.5) * 2;
+    for (let px = 0; px < 50; px++) {
+      const mx = (px + 0.5) * 2;
+      let level = 0;
+      for (let k = 0; k < activeBeacons.length; k++) {
+        const b = activeBeacons[k];
+        const dx = b.x - mx, dy = b.y - my;
+        let c = b.energy / (1 + (dx * dx + dy * dy) / rSq);
+        if (blockSig && problem.storms.length) {
+          for (const s of problem.storms) {
+            if (distanceToSegment([s.x, s.y], [b.x, b.y], [mx, my]) < s.r) {
+              c *= 0.2;
+              break;
+            }
+          }
+        }
+        level += c;
+      }
+      const u = 1 - Math.exp(-alpha * level);
+      const idx = (py * 50 + px) * 4;
+      // Clean emerald-to-amber thermal tint
+      data[idx] = Math.round(16 + 225 * Math.max(0, u - 0.5) * 2);
+      data[idx + 1] = Math.round(185 + 30 * u);
+      data[idx + 2] = Math.round(129 * (1 - u * 0.6));
+      data[idx + 3] = Math.round(Math.min(130, u * 135));
+    }
+  }
+  hctx.putImageData(img, 0, 0);
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(heatmapOffscreen, toX(0), toY(100), toX(100) - toX(0), toY(0) - toY(100));
+  ctx.restore();
+}
+
+function drawMap(ev, problem) {
+  const setup = setupCanvas(mapCanvas);
+  if (!setup) return;
+  const { ctx, W, H } = setup;
+  const pad = 26;
+  const plotW = W - 2 * pad;
+  const plotH = H - 2 * pad;
+  const toX = x => pad + (x / 100) * plotW;
+  const toY = y => H - pad - (y / 100) * plotH;
+  const toR = r => (r / 100) * plotW;
+
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, W, H);
+
+  // Optional Signal Utility Heatmap
+  if (document.getElementById("chkHeatmap").checked) {
+    renderHeatmap(ctx, toX, toY, ev, problem);
+  }
+
+  // Coordinate Grid
+  ctx.strokeStyle = "#e2e8f0";
+  ctx.lineWidth = 0.8;
+  ctx.fillStyle = "#94a3b8";
+  ctx.font = "9px 'JetBrains Mono', monospace";
+  for (let g = 0; g <= 100; g += 25) {
+    ctx.beginPath(); ctx.moveTo(toX(g), toY(0)); ctx.lineTo(toX(g), toY(100)); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(toX(0), toY(g)); ctx.lineTo(toX(100), toY(g)); ctx.stroke();
+    ctx.textAlign = "center";
+    ctx.fillText(g, toX(g), toY(0) + 12);
+    ctx.textAlign = "right";
+    ctx.fillText(g, toX(0) - 5, toY(g) + 3);
+  }
+
+  // Storms + Safety Margin + Resize Handle
+  problem.storms.forEach((s, idx) => {
+    const isSel = selection && selection.type === "storm" && selection.index === idx;
+    ctx.beginPath();
+    ctx.arc(toX(s.x), toY(s.y), toR(s.r), 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(244, 114, 182, 0.28)";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(219, 39, 119, 0.55)";
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.setLineDash([4, 3]);
+    ctx.arc(toX(s.x), toY(s.y), toR(s.r + problem.safety), 0, Math.PI * 2);
+    ctx.strokeStyle = isSel ? "#2563eb" : "#db2777";
+    ctx.lineWidth = isSel ? 2.4 : 1.2;
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Resize handle on right perimeter
+    const hx = toX(s.x + s.r), hy = toY(s.y);
+    ctx.beginPath();
+    ctx.arc(hx, hy, 4.2, 0, Math.PI * 2);
+    ctx.fillStyle = "#ffffff";
+    ctx.fill();
+    ctx.strokeStyle = "#be185d";
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    ctx.fillStyle = "#9d174d";
+    ctx.font = "700 10px Inter, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`${s.name} (r=${s.r.toFixed(1)})`, toX(s.x), toY(s.y) + 3);
+  });
+
+  // Gate line + x/y_min/y_max draggable handles
+  if (problem.gate) {
+    const g = problem.gate;
+    ctx.beginPath();
+    ctx.moveTo(toX(g.x), toY(g.y_min));
+    ctx.lineTo(toX(g.x), toY(g.y_max));
+    ctx.strokeStyle = "#7c3aed";
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    [g.y_min, g.y_max].forEach(gy => {
+      ctx.beginPath();
+      ctx.arc(toX(g.x), toY(gy), 4.5, 0, Math.PI * 2);
+      ctx.fillStyle = "#ffffff";
+      ctx.fill();
+      ctx.strokeStyle = "#7c3aed";
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+    });
+    // Midpoint handle for dragging gate X
+    const midY = 0.5 * (g.y_min + g.y_max);
+    ctx.fillStyle = "#7c3aed";
+    ctx.fillRect(toX(g.x) - 3.5, toY(midY) - 3.5, 7, 7);
+  }
+
+  // Swarm grey trajectories (evaluated population)
+  if (document.getElementById("chkSwarm").checked && currentPop) {
+    ctx.strokeStyle = "rgba(100, 116, 139, 0.16)";
+    ctx.lineWidth = 0.85;
+    for (let wi = 0; wi < currentPop.length; wi++) {
+      const w = currentPop[wi];
+      const wM = Math.floor(w.length / 3);
+      ctx.beginPath();
+      ctx.moveTo(toX(problem.start[0]), toY(problem.start[1]));
+      for (let k = 0; k < wM; k++) ctx.lineTo(toX(w[3 * k]), toY(w[3 * k + 1]));
+      ctx.lineTo(toX(problem.target[0]), toY(problem.target[1]));
+      ctx.stroke();
+    }
+  }
+
+  // User Drawn Comparison Path
+  if (document.getElementById("chkUserPath").checked && drawnPoints.length > 1) {
+    ctx.beginPath();
+    ctx.setLineDash([6, 4]);
+    ctx.moveTo(toX(drawnPoints[0][0]), toY(drawnPoints[0][1]));
+    for (let i = 1; i < drawnPoints.length; i++) ctx.lineTo(toX(drawnPoints[i][0]), toY(drawnPoints[i][1]));
+    ctx.strokeStyle = "#d97706";
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // Collision shortest-distance projection lines
+  for (const hit of ev.hits) {
+    ctx.beginPath();
+    ctx.setLineDash([3, 2]);
+    ctx.moveTo(toX(hit.cx), toY(hit.cy));
+    ctx.lineTo(toX(hit.nx), toY(hit.ny));
+    ctx.strokeStyle = "#ef4444";
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // Active UAV Route
+  const badSet = new Set(ev.bad_segments);
+  for (let i = 0; i < ev.points.length - 1; i++) {
+    ctx.beginPath();
+    ctx.moveTo(toX(ev.points[i][0]), toY(ev.points[i][1]));
+    ctx.lineTo(toX(ev.points[i + 1][0]), toY(ev.points[i + 1][1]));
+    ctx.strokeStyle = badSet.has(i) ? "#e11d48" : "#1d4ed8";
+    ctx.lineWidth = badSet.has(i) ? 3.2 : 2.4;
+    ctx.stroke();
+  }
+
+  // Camps (diamonds colored by satisfaction u_m)
+  const showSig = document.getElementById("chkSignals").checked;
+  ctx.textAlign = "left";
+  ev.campStats.forEach((c, idx) => {
+    const isSel = selection && selection.type === "camp" && selection.index === idx;
+    const cx = toX(c.x), cy = toY(c.y);
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = `rgba(16, 185, 129, ${0.2 + 0.8 * c.sat})`;
+    ctx.strokeStyle = isSel ? "#2563eb" : "#0f172a";
+    ctx.lineWidth = isSel ? 2.4 : 1.2;
+    ctx.fillRect(-5, -5, 10, 10);
+    ctx.strokeRect(-5, -5, 10, 10);
+    ctx.restore();
+    ctx.fillStyle = "#0f172a";
+    ctx.font = "700 9.5px Inter, sans-serif";
+    const extra = showSig ? ` I=${c.level.toFixed(1)} u=${c.sat.toFixed(2)}` : "";
+    ctx.fillText(`${c.name}(${c.weight})${extra}`, cx + 7, cy - 4);
+  });
+
+  // Waypoints / Firefly Beacons
+  ev.beacons.forEach((b, idx) => {
+    const isSel = selection && selection.type === "wp" && selection.index === idx;
+    const isHov = hoveredWp === idx;
+    const bx = toX(b.x), by = toY(b.y);
+    const radius = b.energy > 0.01 ? 5.2 + b.energy * 0.28 : 5.2;
+    ctx.beginPath();
+    ctx.arc(bx, by, radius, 0, Math.PI * 2);
+    if (b.energy > 0.01) {
+      ctx.fillStyle = "rgba(250, 204, 21, 0.92)";
+      ctx.fill();
+      ctx.strokeStyle = (isSel || isHov) ? "#2563eb" : "#b45309";
+      ctx.lineWidth = (isSel || isHov) ? 2.6 : 1.4;
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = "#ffffff";
+      ctx.fill();
+      ctx.strokeStyle = (isSel || isHov) ? "#2563eb" : "#1d4ed8";
+      ctx.lineWidth = (isSel || isHov) ? 2.6 : 1.5;
+      ctx.stroke();
+    }
+    ctx.fillStyle = "#0f172a";
+    ctx.font = "700 8.5px 'JetBrains Mono', monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(idx + 1, bx, by + 3);
+  });
+
+  // Start & Target
+  [["S", problem.start, "start"], ["T", problem.target, "target"]].forEach(([lbl, p, typ]) => {
+    const isSel = selection && selection.type === typ;
+    ctx.beginPath();
+    ctx.arc(toX(p[0]), toY(p[1]), 6.2, 0, Math.PI * 2);
+    ctx.fillStyle = isSel ? "#2563eb" : "#0f172a";
+    ctx.fill();
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = "#0f172a";
+    ctx.font = "800 10.5px Inter, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(lbl, toX(p[0]), toY(p[1]) - 9);
+  });
+
+  // Ruler Measure Overlay
+  if (measureSeg) {
+    const [ax, ay] = measureSeg.a;
+    const [bx, by] = measureSeg.b;
+    ctx.beginPath();
+    ctx.setLineDash([4, 3]);
+    ctx.moveTo(toX(ax), toY(ay));
+    ctx.lineTo(toX(bx), toY(by));
+    ctx.strokeStyle = "#0f172a";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.setLineDash([]);
+    [[ax, ay], [bx, by]].forEach(([px, py]) => {
+      ctx.beginPath(); ctx.arc(toX(px), toY(py), 4, 0, Math.PI * 2);
+      ctx.fillStyle = "#0f172a"; ctx.fill();
+    });
+  }
+}
+
+function drawConvergenceCharts() {
+  const sC = setupCanvas(document.getElementById("convCanvas"));
+  const sB = setupCanvas(document.getElementById("branchCanvas"));
+  if (!sC || !sB) return;
+
+  // 1. Convergence J & U + Replay Cursor
+  {
+    const { ctx, W, H } = sC;
+    ctx.fillStyle = "#f8fafc"; ctx.fillRect(0, 0, W, H);
+    if (!currentRun || !currentRun.history.length) {
+      ctx.fillStyle = "#94a3b8"; ctx.font = "11px Inter, sans-serif"; ctx.textAlign = "center";
+      ctx.fillText("Chạy Live hoặc Chạy Nhanh để xem đường cong hội tụ", W / 2, H / 2);
+      document.getElementById("convMeta").textContent = "";
+    } else {
+      const hist = currentRun.history;
+      const padL = 40, padR = 32, padT = 14, padB = 18;
+      const scores = hist.map(h => h.best_score);
+      const minS = Math.min(...scores);
+      const rawMaxS = Math.max(...scores, minS + 0.1);
+      const dispMaxS = rawMaxS - minS > 30 ? Math.min(rawMaxS, minS + 12) : rawMaxS;
+      const toX = i => padL + (i / Math.max(1, hist.length - 1)) * (W - padL - padR);
+      const toYS = s => H - padB - ((Math.min(s, dispMaxS) - minS) / Math.max(1e-6, dispMaxS - minS)) * (H - padT - padB);
+      const toYU = u => H - padB - Math.max(0, Math.min(1, u)) * (H - padT - padB);
+
+      ctx.strokeStyle = "#cbd5e1"; ctx.lineWidth = 0.8;
+      ctx.beginPath(); ctx.moveTo(padL, padT); ctx.lineTo(padL, H - padB); ctx.lineTo(W - padR, H - padB); ctx.stroke();
+
+      // J curve
+      ctx.beginPath();
+      hist.forEach((h, i) => {
+        if (i === 0) ctx.moveTo(toX(i), toYS(h.best_score));
+        else ctx.lineTo(toX(i), toYS(h.best_score));
+      });
+      ctx.strokeStyle = "#2563eb"; ctx.lineWidth = 1.8; ctx.stroke();
+
+      // U curve
+      ctx.beginPath();
+      let started = false;
+      hist.forEach((h, i) => {
+        if (h.utility_sat === null) return;
+        if (!started) { ctx.moveTo(toX(i), toYU(h.utility_sat)); started = true; }
+        else ctx.lineTo(toX(i), toYU(h.utility_sat));
+      });
+      ctx.strokeStyle = "#059669"; ctx.lineWidth = 1.8; ctx.stroke();
+
+      // Vertical marker for current replay frame
+      if (currentFrameIdx >= 0 && currentRun.snapshots[currentFrameIdx]) {
+        const curIter = currentRun.snapshots[currentFrameIdx].iteration;
+        const cx = toX(Math.min(hist.length - 1, curIter));
+        ctx.beginPath(); ctx.setLineDash([3, 3]);
+        ctx.moveTo(cx, padT); ctx.lineTo(cx, H - padB);
+        ctx.strokeStyle = "#0f172a"; ctx.lineWidth = 1.1; ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      ctx.fillStyle = "#2563eb"; ctx.font = "600 9px 'JetBrains Mono', monospace";
+      ctx.fillText(`J_min=${minS.toFixed(2)}`, padL + 4, padT + 8);
+      ctx.fillStyle = "#059669"; ctx.textAlign = "right";
+      ctx.fillText("U [0..1]", W - padR - 2, padT + 8);
+      ctx.textAlign = "left";
+      document.getElementById("convMeta").textContent = `${currentRun.evaluations.toLocaleString("vi-VN")} chấm`;
+    }
+  }
+
+  // 2. Valid ratio & 3-Branch distribution
+  {
+    const { ctx, W, H } = sB;
+    ctx.fillStyle = "#f8fafc"; ctx.fillRect(0, 0, W, H);
+    if (!currentRun || !currentRun.history.length) {
+      ctx.fillStyle = "#94a3b8"; ctx.font = "11px Inter, sans-serif"; ctx.textAlign = "center";
+      ctx.fillText("Chưa có dữ liệu phân bố nhánh", W / 2, H / 2);
+      document.getElementById("branchMeta").textContent = "";
+    } else {
+      const hist = currentRun.history;
+      const padL = 32, padR = 10, padT = 16, padB = 18;
+      const toX = i => padL + (i / Math.max(1, hist.length - 1)) * (W - padL - padR);
+      const toY = v => H - padB - Math.max(0, Math.min(1, v)) * (H - padT - padB);
+
+      ctx.strokeStyle = "#cbd5e1"; ctx.lineWidth = 0.8;
+      ctx.beginPath(); ctx.moveTo(padL, padT); ctx.lineTo(padL, H - padB); ctx.lineTo(W - padR, H - padB); ctx.stroke();
+
+      // Search ratio (amber light area)
+      ctx.beginPath();
+      ctx.moveTo(toX(0), toY(0));
+      hist.forEach((h, i) => ctx.lineTo(toX(i), toY(h.search_ratio || 0)));
+      ctx.lineTo(toX(hist.length - 1), toY(0));
+      ctx.closePath();
+      ctx.fillStyle = "rgba(245, 158, 11, 0.22)";
+      ctx.fill();
+
+      // Valid ratio line (emerald bold)
+      ctx.beginPath();
+      hist.forEach((h, i) => {
+        if (i === 0) ctx.moveTo(toX(i), toY(h.valid_ratio));
+        else ctx.lineTo(toX(i), toY(h.valid_ratio));
+      });
+      ctx.strokeStyle = "#059669"; ctx.lineWidth = 1.9; ctx.stroke();
+
+      const c = currentRun.counts;
+      const tot = Math.max(1, c.search + c.encircle + c.spiral);
+      ctx.fillStyle = "#475569"; ctx.font = "9px 'JetBrains Mono', monospace";
+      ctx.fillText(`S ${(100 * c.search / tot).toFixed(0)}% · E ${(100 * c.encircle / tot).toFixed(0)}% · Sp ${(100 * c.spiral / tot).toFixed(0)}%`, padL + 4, padT - 3);
+      ctx.fillText("0%", 6, H - padB + 3);
+      ctx.fillText("100%", 2, padT + 4);
+      document.getElementById("branchMeta").textContent = `Sửa biên: ${c.boundary_changes.toLocaleString("vi-VN")}`;
+    }
+  }
+}
+
+function drawEnergyCharts(ev, problem) {
+  const sCamp = setupCanvas(document.getElementById("campBarCanvas"));
+  const sPin = setupCanvas(document.getElementById("pinBarCanvas"));
+  if (!sCamp || !sPin) return;
+
+  // Per-camp u_m bar chart
+  {
+    const { ctx, W, H } = sCamp;
+    ctx.fillStyle = "#f8fafc"; ctx.fillRect(0, 0, W, H);
+    const padL = 26, padR = 10, padT = 16, padB = 18;
+    const n = ev.campStats.length;
+    const slotW = (W - padL - padR) / Math.max(1, n);
+    const toY = v => H - padB - Math.max(0, Math.min(1, v)) * (H - padT - padB);
+    const minSat = ev.minimum_service;
+
+    ev.campStats.forEach((c, i) => {
+      const x = padL + i * slotW + slotW * 0.16;
+      const bw = slotW * 0.68;
+      const y = toY(c.sat);
+      ctx.fillStyle = Math.abs(c.sat - minSat) < 1e-6 ? "#f59e0b" : "#10b981";
+      ctx.fillRect(x, y, bw, H - padB - y);
+      ctx.fillStyle = "#334155"; ctx.font = "9px 'JetBrains Mono', monospace"; ctx.textAlign = "center";
+      ctx.fillText(c.name, x + bw / 2, H - 5);
+      ctx.fillText(c.sat.toFixed(2), x + bw / 2, Math.max(10, y - 3));
+    });
+    ctx.setLineDash([4, 3]); ctx.strokeStyle = "#1d4ed8"; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(padL, toY(ev.utility_sat)); ctx.lineTo(W - padR, toY(ev.utility_sat)); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = "#1d4ed8"; ctx.font = "700 9px 'JetBrains Mono', monospace"; ctx.textAlign = "left";
+    ctx.fillText(`U=${ev.utility_sat.toFixed(3)}`, padL + 3, Math.max(11, toY(ev.utility_sat) - 3));
+  }
+
+  // Energy breakdown bar chart
+  {
+    const { ctx, W, H } = sPin;
+    ctx.fillStyle = "#f8fafc"; ctx.fillRect(0, 0, W, H);
+    const padL = 32, padR = 12, padT = 16, padB = 18;
+    const maxV = Math.max(problem.budget * 1.18, ev.total * 1.12, 10);
+    const toY = v => H - padB - (v / maxV) * (H - padT - padB);
+    const items = [
+      ["Bay", ev.flight, "#3b82f6"],
+      ["Đèn", ev.lamps, "#f59e0b"],
+      ["Tổng", ev.total, ev.energy_ok ? "#10b981" : "#e11d48"]
+    ];
+    const slotW = (W - padL - padR) / 3;
+    items.forEach(([lbl, val, col], i) => {
+      const x = padL + i * slotW + slotW * 0.24;
+      const bw = slotW * 0.52;
+      const y = toY(val);
+      ctx.fillStyle = col;
+      ctx.fillRect(x, y, bw, H - padB - y);
+      ctx.fillStyle = "#0f172a"; ctx.font = "700 9.5px 'JetBrains Mono', monospace"; ctx.textAlign = "center";
+      ctx.fillText(lbl, x + bw / 2, H - 5);
+      ctx.fillText(val.toFixed(1), x + bw / 2, Math.max(10, y - 3));
+    });
+    ctx.setLineDash([4, 3]); ctx.strokeStyle = "#e11d48"; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(padL, toY(problem.budget)); ctx.lineTo(W - padR, toY(problem.budget)); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = "#e11d48"; ctx.font = "700 9px 'JetBrains Mono', monospace"; ctx.textAlign = "left";
+    ctx.fillText(`Pin ${problem.budget}`, padL + 3, Math.max(11, toY(problem.budget) - 3));
+  }
+}
+
+function drawFormulaCurves(ev, problem, settings) {
+  const sD = setupCanvas(document.getElementById("decayCanvas"));
+  const sS = setupCanvas(document.getElementById("satCanvas"));
+  const sA = setupCanvas(document.getElementById("aSchedCanvas"));
+  if (!sD || !sS || !sA) return;
+
+  // 1. Signal Decay
+  {
+    const { ctx, W, H } = sD;
+    ctx.fillStyle = "#f8fafc"; ctx.fillRect(0, 0, W, H);
+    const padL = 24, padR = 8, padT = 10, padB = 16;
+    const maxD = Math.max(55, problem.signal_range * 3.2);
+    const toX = d => padL + (d / maxD) * (W - padL - padR);
+    const toY = v => H - padB - v * (H - padT - padB);
+    ctx.strokeStyle = "#cbd5e1"; ctx.lineWidth = 0.8;
+    ctx.beginPath(); ctx.moveTo(padL, padT); ctx.lineTo(padL, H - padB); ctx.lineTo(W - padR, H - padB); ctx.stroke();
+    ctx.beginPath();
+    for (let d = 0; d <= maxD; d += 0.8) {
+      const val = 1 / (1 + (d / problem.signal_range) ** 2);
+      if (d === 0) ctx.moveTo(toX(d), toY(val)); else ctx.lineTo(toX(d), toY(val));
+    }
+    ctx.strokeStyle = "#2563eb"; ctx.lineWidth = 2; ctx.stroke();
+    ctx.beginPath(); ctx.arc(toX(problem.signal_range), toY(0.5), 3.5, 0, Math.PI * 2);
+    ctx.fillStyle = "#d97706"; ctx.fill();
+    ctx.fillStyle = "#475569"; ctx.font = "8.5px 'JetBrains Mono', monospace";
+    ctx.fillText(`R=${problem.signal_range} (50%)`, toX(problem.signal_range) + 4, toY(0.5) - 2);
+  }
+
+  // 2. Saturation
+  {
+    const { ctx, W, H } = sS;
+    ctx.fillStyle = "#f8fafc"; ctx.fillRect(0, 0, W, H);
+    const padL = 24, padR = 8, padT = 10, padB = 16;
+    const maxI = Math.max(35, ...ev.campStats.map(c => Math.ceil(c.level / 10) * 10));
+    const toX = I => padL + (Math.min(I, maxI) / maxI) * (W - padL - padR);
+    const toY = u => H - padB - u * (H - padT - padB);
+    ctx.strokeStyle = "#cbd5e1"; ctx.lineWidth = 0.8;
+    ctx.beginPath(); ctx.moveTo(padL, padT); ctx.lineTo(padL, H - padB); ctx.lineTo(W - padR, H - padB); ctx.stroke();
+    ctx.beginPath();
+    for (let I = 0; I <= maxI; I += 0.8) {
+      const u = 1 - Math.exp(-problem.alpha * I);
+      if (I === 0) ctx.moveTo(toX(I), toY(u)); else ctx.lineTo(toX(I), toY(u));
+    }
+    ctx.strokeStyle = "#10b981"; ctx.lineWidth = 2; ctx.stroke();
+    ev.campStats.forEach(c => {
+      ctx.beginPath(); ctx.arc(toX(c.level), toY(c.sat), 3.2, 0, Math.PI * 2);
+      ctx.fillStyle = "#1d4ed8"; ctx.fill();
+    });
+    ctx.fillStyle = "#475569"; ctx.font = "8.5px 'JetBrains Mono', monospace";
+    ctx.fillText(`α=${problem.alpha}`, padL + 4, padT + 8);
+  }
+
+  // 3. Parameter Schedule a(t)
+  {
+    const { ctx, W, H } = sA;
+    ctx.fillStyle = "#f8fafc"; ctx.fillRect(0, 0, W, H);
+    const padL = 26, padR = 10, padT = 12, padB = 16;
+    const toX = u => padL + u * (W - padL - padR);
+    const toY = val => H - padB - (val / 2) * (H - padT - padB);
+    ctx.strokeStyle = "#cbd5e1"; ctx.lineWidth = 0.8;
+    ctx.beginPath(); ctx.moveTo(padL, padT); ctx.lineTo(padL, H - padB); ctx.lineTo(W - padR, H - padB); ctx.stroke();
+
+    // Dashed threshold a = 1 (below which |A| < 1 always -> pure exploitation!)
+    ctx.setLineDash([3, 3]); ctx.strokeStyle = "#94a3b8";
+    ctx.beginPath(); ctx.moveTo(padL, toY(1)); ctx.lineTo(W - padR, toY(1)); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = "#64748b"; ctx.font = "8.5px 'JetBrains Mono', monospace";
+    ctx.fillText("a=1", 4, toY(1) + 3);
+    ctx.fillText("2", 12, padT + 4);
+
+    const modes = [
+      ["linear", "#2563eb", "Lin"],
+      ["cosine", "#059669", "Cos"],
+      ["quadratic", "#d97706", "Quad"],
+      ["exp", "#7c3aed", "Exp"]
+    ];
+    modes.forEach(([m, col, lbl], idx) => {
+      const isAct = settings.a_mode === m;
+      ctx.beginPath();
+      for (let step = 0; step <= 60; step++) {
+        const u = step / 60;
+        const val = getAValue(u, 1, m);
+        if (step === 0) ctx.moveTo(toX(u), toY(val));
+        else ctx.lineTo(toX(u), toY(val));
+      }
+      ctx.strokeStyle = col;
+      ctx.globalAlpha = isAct ? 1 : 0.35;
+      ctx.lineWidth = isAct ? 2.4 : 1.2;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = col;
+      ctx.font = (isAct ? "700 " : "") + "9px 'JetBrains Mono', monospace";
+      ctx.fillText(lbl, W - padR - 130 + idx * 33, padT + 7);
+    });
+  }
+}
+
+function renderCompareTab() {
+  const tbody = document.getElementById("compareTable");
+  tbody.innerHTML = compareList.length
+    ? compareList.map((c, idx) => `
+      <tr>
+        <td class="py-1 font-semibold text-slate-800">#${idx + 1} ${c.label}</td>
+        <td class="py-1 text-right">${c.validN}/${c.numSeeds}</td>
+        <td class="py-1 text-right">${c.overallN}/${c.numSeeds}</td>
+        <td class="py-1 text-right">${c.problem.gate ? c.gateN + "/" + c.numSeeds : "—"}</td>
+        <td class="py-1 text-right font-semibold text-emerald-700">${c.uStats.mean !== null ? c.uStats.mean.toFixed(3) + "±" + c.uStats.std.toFixed(3) : "—"}</td>
+      </tr>
+    `).join("")
+    : `<tr><td colspan="5" class="py-2 text-center text-slate-400 font-sans">Chưa có cấu hình nào được lưu</td></tr>`;
+
+  // Paired Delta-U vs #1 (equivalent to paired.csv in n8)
+  const pairedSec = document.getElementById("pairedSection");
+  if (compareList.length >= 2) {
+    pairedSec.classList.remove("hidden");
+    const ref = compareList[0];
+    const refMap = new Map(ref.runs.map(r => [r.seed, r]));
+    const rowsHtml = compareList.slice(1).map((v, idx) => {
+      const deltas = [];
+      let vOnly = 0, rOnly = 0;
+      for (const vr of v.runs) {
+        const rr = refMap.get(vr.seed);
+        if (!rr) continue;
+        if (vr.valid && rr.valid) deltas.push(vr.utility_sat - rr.utility_sat);
+        else if (vr.valid) vOnly++;
+        else if (rr.valid) rOnly++;
+      }
+      const ds = meanStd(deltas);
+      const sign = ds.mean !== null && ds.mean >= 0 ? "+" : "";
+      const col = ds.mean === null ? "text-slate-500" : (ds.mean >= 0 ? "text-emerald-700" : "text-rose-600");
+      return `
+        <tr>
+          <td class="py-1 font-semibold">#${idx + 2} vs #1</td>
+          <td class="py-1 text-right">${deltas.length}</td>
+          <td class="py-1 text-right">${vOnly}/${rOnly}</td>
+          <td class="py-1 text-right font-bold ${col}">${ds.mean !== null ? sign + ds.mean.toFixed(3) + "±" + ds.std.toFixed(3) : "—"}</td>
+        </tr>
+      `;
+    }).join("");
+    document.getElementById("pairedTable").innerHTML = rowsHtml;
+  } else {
+    pairedSec.classList.add("hidden");
+  }
+
+  // Mean ± SD Bar Chart
+  const setup = setupCanvas(document.getElementById("compareCanvas"));
+  if (!setup) return;
+  const { ctx, W, H } = setup;
+  ctx.fillStyle = "#f8fafc"; ctx.fillRect(0, 0, W, H);
+  if (!compareList.length) {
+    ctx.fillStyle = "#94a3b8"; ctx.font = "10.5px Inter, sans-serif"; ctx.textAlign = "center";
+    ctx.fillText("Chạy Batch rồi nhấn 'Lưu so sánh' để dựng cột Mean ± SD", W / 2, H / 2);
+    return;
+  }
+  const padL = 26, padR = 10, padT = 16, padB = 18;
+  const toY = v => H - padB - Math.max(0, Math.min(1, v)) * (H - padT - padB);
+  const slotW = (W - padL - padR) / compareList.length;
+  const colors = ["#3b82f6", "#10b981", "#f59e0b", "#8b5cf6", "#ec4899"];
+
+  compareList.forEach((c, i) => {
+    const mean = c.uStats.mean || 0;
+    const sd = c.uStats.std || 0;
+    const x = padL + i * slotW + slotW * 0.22;
+    const bw = slotW * 0.56;
+    const y = toY(mean);
+    ctx.fillStyle = colors[i % colors.length];
+    ctx.fillRect(x, y, bw, H - padB - y);
+
+    const yTop = toY(Math.min(1, mean + sd));
+    const yBot = toY(Math.max(0, mean - sd));
+    const cx = x + bw / 2;
+    ctx.strokeStyle = "#0f172a"; ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(cx, yTop); ctx.lineTo(cx, yBot);
+    ctx.moveTo(cx - 4, yTop); ctx.lineTo(cx + 4, yTop);
+    ctx.moveTo(cx - 4, yBot); ctx.lineTo(cx + 4, yBot);
+    ctx.stroke();
+
+    ctx.fillStyle = "#0f172a"; ctx.font = "700 9px 'JetBrains Mono', monospace"; ctx.textAlign = "center";
+    ctx.fillText(mean.toFixed(3), cx, Math.max(10, yTop - 3));
+    ctx.fillText(`#${i + 1}`, cx, H - 5);
+  });
+}
+
+/* ============================================================================
+ * 11. INSPECTOR, TABLES & MASTER RENDER PIPELINE
+ * ==========================================================================*/
+function renderInspector(problem) {
+  const box = document.getElementById("inspectorBox");
+  const quick = document.getElementById("quickObjectList");
+
+  quick.innerHTML = [
+    ...problemState.storms.map((s, i) => `<button onclick="selection={type:'storm',index:${i}};renderAll();" class="px-1.5 py-0.5 rounded border text-[10px] font-mono ${selection?.type==='storm'&&selection.index===i ? 'bg-pink-600 text-white border-pink-600' : 'bg-pink-50 text-pink-800 border-pink-200'}">${s.name}</button>`),
+    ...problemState.camps.map((c, i) => `<button onclick="selection={type:'camp',index:${i}};renderAll();" class="px-1.5 py-0.5 rounded border text-[10px] font-mono ${selection?.type==='camp'&&selection.index===i ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-emerald-50 text-emerald-800 border-emerald-200'}">${c.name}</button>`)
+  ].join("");
+
+  if (!selection) {
+    box.innerHTML = `<div class="text-[10.5px] text-slate-600 leading-relaxed">Nhấp chọn một <b>vùng bão</b>, <b>trại</b>, <b>điểm đèn</b> hoặc <b>S/T</b> trên bản đồ (hoặc từ các nút bên dưới) để chỉnh sửa chính xác.</div>`;
+    return;
+  }
+  if (selection.type === "storm") {
+    const s = problemState.storms[selection.index];
+    if (!s) return;
+    box.innerHTML = `
+      <div class="flex justify-between items-center font-bold text-pink-800 text-[11px]">
+        <span>Vùng bão ${s.name}</span>
+        <button onclick="deleteSelected()" class="text-[10px] text-rose-600 hover:underline font-semibold">Xóa bão</button>
+      </div>
+      <div class="grid grid-cols-3 gap-1.5 font-mono text-[11px]">
+        <label>x <input type="number" step="0.5" value="${s.x.toFixed(1)}" onchange="updateStormProp(${selection.index},'x',this.value)" class="w-full px-1.5 py-0.5 rounded border border-slate-200 bg-white" /></label>
+        <label>y <input type="number" step="0.5" value="${s.y.toFixed(1)}" onchange="updateStormProp(${selection.index},'y',this.value)" class="w-full px-1.5 py-0.5 rounded border border-slate-200 bg-white" /></label>
+        <label>r <input type="number" step="0.5" min="1" max="45" value="${s.r.toFixed(1)}" onchange="updateStormProp(${selection.index},'r',this.value)" class="w-full px-1.5 py-0.5 rounded border border-slate-200 bg-white" /></label>
+      </div>`;
+  } else if (selection.type === "camp") {
+    const c = problemState.camps[selection.index];
+    if (!c) return;
+    box.innerHTML = `
+      <div class="flex justify-between items-center font-bold text-emerald-800 text-[11px]">
+        <span>Trại cứu trợ ${c.name}</span>
+        <button onclick="deleteSelected()" class="text-[10px] text-rose-600 hover:underline font-semibold">Xóa trại</button>
+      </div>
+      <div class="grid grid-cols-3 gap-1.5 font-mono text-[11px]">
+        <label>x <input type="number" step="0.5" value="${c.x.toFixed(1)}" onchange="updateCampProp(${selection.index},'x',this.value)" class="w-full px-1.5 py-0.5 rounded border border-slate-200 bg-white" /></label>
+        <label>y <input type="number" step="0.5" value="${c.y.toFixed(1)}" onchange="updateCampProp(${selection.index},'y',this.value)" class="w-full px-1.5 py-0.5 rounded border border-slate-200 bg-white" /></label>
+        <label>w_m <input type="number" step="1" min="1" max="100" value="${c.weight}" onchange="updateCampProp(${selection.index},'weight',this.value)" class="w-full px-1.5 py-0.5 rounded border border-slate-200 bg-white" /></label>
+      </div>`;
+  } else if (selection.type === "wp") {
+    const k = selection.index;
+    const x = manualWhale[3 * k], y = manualWhale[3 * k + 1], e = manualWhale[3 * k + 2];
+    box.innerHTML = `
+      <div class="flex justify-between items-center font-bold text-indigo-800 text-[11px]">
+        <span>Điểm đèn #${k + 1}</span>
+        <span class="font-mono text-[10px] text-amber-700">Pin: ${e.toFixed(1)} / ${problem.beacon_max}</span>
+      </div>
+      <div class="grid grid-cols-3 gap-1.5 font-mono text-[11px]">
+        <label>x <input type="number" step="0.5" min="0" max="100" value="${x.toFixed(1)}" onchange="updateWpProp(${k},0,this.value)" class="w-full px-1.5 py-0.5 rounded border border-slate-200 bg-white" /></label>
+        <label>y <input type="number" step="0.5" min="0" max="100" value="${y.toFixed(1)}" onchange="updateWpProp(${k},1,this.value)" class="w-full px-1.5 py-0.5 rounded border border-slate-200 bg-white" /></label>
+        <label>pin <input type="number" step="0.5" min="0" max="${problem.beacon_max}" value="${e.toFixed(1)}" oninput="updateWpProp(${k},2,this.value)" class="w-full px-1.5 py-0.5 rounded border border-slate-200 bg-white" /></label>
+      </div>
+      <input type="range" min="0" max="${problem.beacon_max}" step="0.5" value="${e.toFixed(1)}" oninput="updateWpProp(${k},2,this.value)" class="w-full accent-amber-500" />`;
+  } else {
+    const pt = selection.type === "start" ? problemState.start : problemState.target;
+    box.innerHTML = `
+      <div class="font-bold text-slate-800 text-[11px]">Điểm ${selection.type === "start" ? "Xuất phát S" : "Đích T"}</div>
+      <div class="grid grid-cols-2 gap-1.5 font-mono text-[11px]">
+        <label>x <input type="number" step="1" min="0" max="100" value="${pt[0].toFixed(1)}" onchange="updateEndpoint('${selection.type}',0,this.value)" class="w-full px-1.5 py-0.5 rounded border border-slate-200 bg-white" /></label>
+        <label>y <input type="number" step="1" min="0" max="100" value="${pt[1].toFixed(1)}" onchange="updateEndpoint('${selection.type}',1,this.value)" class="w-full px-1.5 py-0.5 rounded border border-slate-200 bg-white" /></label>
+      </div>`;
+  }
+}
+
+function updateStormProp(idx, key, val) {
+  const num = parseFloat(val);
+  if (!Number.isFinite(num)) return;
+  problemState.storms[idx][key] = key === "r" ? Math.max(1, Math.min(45, num)) : Math.max(0, Math.min(100, num));
+  markDirty(); renderAll();
+}
+function updateCampProp(idx, key, val) {
+  const num = parseFloat(val);
+  if (!Number.isFinite(num)) return;
+  problemState.camps[idx][key] = key === "weight" ? Math.max(1, num) : Math.max(0, Math.min(100, num));
+  markDirty(); renderAll();
+}
+function updateWpProp(k, offset, val) {
+  const num = parseFloat(val);
+  if (!Number.isFinite(num)) return;
+  const maxLim = offset === 2 ? (parseFloat(document.getElementById("cfgBeaconMax").value) || 25) : 100;
+  manualWhale[3 * k + offset] = Math.max(0, Math.min(maxLim, num));
+  currentFrameIdx = -1;
+  renderAll();
+}
+function updateEndpoint(typ, axis, val) {
+  const num = parseFloat(val);
+  if (!Number.isFinite(num)) return;
+  const clamped = Math.max(0, Math.min(100, num));
+  if (typ === "start") problemState.start[axis] = clamped;
+  else problemState.target[axis] = clamped;
+  markDirty(); renderAll();
+}
+
+function switchLeftTab(tab) {
+  leftTab = tab;
+  document.querySelectorAll(".left-tab").forEach(b => { b.dataset.active = b.dataset.ltab === tab ? "true" : "false"; });
+  document.querySelectorAll(".ltab-pane").forEach(p => p.classList.add("hidden"));
+  document.getElementById(`ltab-${tab}`).classList.remove("hidden");
+}
+
+function switchRightTab(tab) {
+  rightTab = tab;
+  document.querySelectorAll(".right-tab").forEach(b => { b.dataset.active = b.dataset.rtab === tab ? "true" : "false"; });
+  document.querySelectorAll(".rtab-pane").forEach(p => p.classList.add("hidden"));
+  document.getElementById(`rtab-${tab}`).classList.remove("hidden");
+  renderAll();
+}
+
+function renderAll() {
+  const { problem, settings } = readConfig();
+  const ev = evaluateWhale(manualWhale, problem);
+
+  document.getElementById("gateReadout").textContent = problem.gate
+    ? `x=${problem.gate.x.toFixed(0)} [${problem.gate.y_min.toFixed(0)},${problem.gate.y_max.toFixed(0)}]`
+    : "Đang tắt";
+
+  // Top Map Badges
+  const badge = document.getElementById("statusBadge");
+  if (ev.valid) {
+    badge.textContent = "HỢP LỆ";
+    badge.className = "px-2.5 py-0.5 rounded-full text-[10px] font-extrabold tracking-wide bg-emerald-100 text-emerald-800 border border-emerald-300";
+  } else {
+    badge.textContent = "CHƯA HỢP LỆ";
+    badge.className = "px-2.5 py-0.5 rounded-full text-[10px] font-extrabold tracking-wide bg-rose-100 text-rose-800 border border-rose-300";
+  }
+  document.getElementById("gateBadge").classList.toggle("hidden", !(problem.gate && ev.through_gate));
+  document.getElementById("dirtyBadge").classList.toggle("hidden", !isDirty);
+
+  // Source badge
+  const srcEl = document.getElementById("sourceBadge");
+  if (currentFrameIdx >= 0 && currentRun) {
+    const showOverall = document.getElementById("chkOverall").checked;
+    const snap = currentRun.snapshots[currentFrameIdx];
+    srcEl.textContent = showOverall ? "best_overall" : (snap && snap.valid ? "best_valid" : "best_overall");
+  } else {
+    srcEl.textContent = "Chỉnh tay";
+  }
+
+  // KPI HUD
+  const scoreEl = document.getElementById("kpiScore");
+  scoreEl.textContent = ev.score.toFixed(3);
+  scoreEl.className = `text-base font-mono font-extrabold tabular-nums ${ev.valid ? "text-emerald-700" : "text-rose-600"}`;
+  document.getElementById("kpiU").textContent = ev.utility_sat.toFixed(3);
+  document.getElementById("kpiUmin").textContent = `u_min ${ev.minimum_service.toFixed(3)}`;
+  document.getElementById("kpiL").textContent = ev.length.toFixed(1);
+  document.getElementById("kpiBase").textContent = `base ${ev.base_score.toFixed(3)}`;
+  document.getElementById("kpiCol").textContent = `+${ev.colPenalty.toFixed(2)}`;
+  document.getElementById("kpiClearance").textContent = `gap ${ev.clearance !== null ? ev.clearance.toFixed(2) : "—"}`;
+  document.getElementById("kpiOver").textContent = `+${(ev.overPenalty + ev.gatePenalty).toFixed(2)}`;
+  document.getElementById("kpiExtra").textContent = problem.turn_weight > 0
+    ? `cua +${ev.turnPenalty.toFixed(2)}`
+    : (problem.gate ? (ev.through_gate ? "Qua khe: CÓ" : "Khe: KHÔNG") : "Bản cơ sở");
+
+  // Battery bar
+  document.getElementById("batText").textContent = `Bay ${ev.flight.toFixed(1)} + Đèn ${ev.lamps.toFixed(1)} = ${ev.total.toFixed(1)} / ${problem.budget}`;
+  const remainEl = document.getElementById("batRemain");
+  if (ev.total <= problem.budget + 1e-7) {
+    remainEl.textContent = `Dư ${(problem.budget - ev.total).toFixed(1)}`;
+    remainEl.className = "font-bold text-emerald-700";
+  } else {
+    remainEl.textContent = `Vượt +${(ev.total - problem.budget).toFixed(1)}`;
+    remainEl.className = "font-bold text-rose-600";
+  }
+  const denom = Math.max(problem.budget, ev.total, 1);
+  document.getElementById("barFlight").style.width = `${(ev.flight / denom) * 100}%`;
+  document.getElementById("barLamps").style.width = `${(Math.min(ev.lamps, Math.max(0, problem.budget - ev.flight)) / denom) * 100}%`;
+  document.getElementById("barOver").style.width = `${(Math.max(0, ev.total - problem.budget) / denom) * 100}%`;
+
+  // Drawn Path Floating Comparison Bar
+  if (drawnPoints.length >= 2) {
+    const dw = sampleDrawnToWhale(problem.slots);
+    if (dw) {
+      const dev = evaluateWhale(dw, problem);
+      document.getElementById("drawnCompareBox").classList.remove("hidden");
+      const ds = document.getElementById("drawnStatus");
+      ds.textContent = `${dev.valid ? "HỢP LỆ" : "VI PHẠM"} · J=${dev.score.toFixed(3)}`;
+      ds.className = `font-mono font-bold ml-1 ${dev.valid ? "text-emerald-700" : "text-rose-600"}`;
+      document.getElementById("drawnMetrics").textContent = `U=${dev.utility_sat.toFixed(3)} · L=${dev.length.toFixed(1)} · Pin=${dev.total.toFixed(1)}/${problem.budget}`;
+    }
+  }
+
+  // Details tables (only rebuild DOM when active to keep 60fps Live ultra snappy)
+  if (rightTab === "details") {
+    document.getElementById("wpCountNote").textContent = `M=${problem.slots}, bật tối đa K=${problem.active_lights}`;
+    document.getElementById("wpTable").innerHTML = ev.beacons.map((b, i) => `
+      <tr class="cursor-pointer ${selection?.type==='wp'&&selection.index===i ? 'bg-blue-50' : 'hover:bg-slate-50'}" onclick="selection={type:'wp',index:${i}};switchLeftTab('map');renderAll();">
+        <td class="py-0.5 px-1.5 font-bold text-slate-700">#${i + 1}</td>
+        <td class="py-0.5 px-1 text-right">${b.x.toFixed(1)}</td>
+        <td class="py-0.5 px-1 text-right">${b.y.toFixed(1)}</td>
+        <td class="py-0.5 px-1 text-right" onclick="event.stopPropagation()">
+          <input type="number" step="0.5" min="0" max="${problem.beacon_max}" value="${b.proposed.toFixed(1)}"
+            onchange="updateWpProp(${i},2,this.value)"
+            class="w-12 text-right px-1 py-0 rounded border border-slate-200 bg-white font-mono text-[10px]" />
+        </td>
+        <td class="py-0.5 px-1.5 text-right ${b.active ? 'text-amber-700 font-semibold' : 'text-slate-400'}">${b.active ? b.energy.toFixed(1) : "Tắt"}</td>
+      </tr>
+    `).join("");
+    document.getElementById("campTable").innerHTML = ev.campStats.map(c => `
+      <tr class="hover:bg-slate-50">
+        <td class="py-0.5 px-1.5 font-bold text-slate-700">${c.name}</td>
+        <td class="py-0.5 px-1 text-right">${c.weight}</td>
+        <td class="py-0.5 px-1 text-right">${c.level.toFixed(2)}</td>
+        <td class="py-0.5 px-1 text-right font-semibold text-emerald-700">${c.sat.toFixed(3)}</td>
+        <td class="py-0.5 px-1.5 text-right">${c.contrib.toFixed(4)}</td>
+      </tr>
+    `).join("");
+  }
+
+  if (leftTab === "map") renderInspector(problem);
+  drawMap(ev, problem);
+
+  if (rightTab === "convergence") drawConvergenceCharts();
+  else if (rightTab === "energy") drawEnergyCharts(ev, problem);
+  else if (rightTab === "curves") drawFormulaCurves(ev, problem, settings);
+  else if (rightTab === "batch") renderCompareTab();
+}
+
+/* ============================================================================
+ * 12. POINTER, HOVER, WHEEL & DRAG INTERACTION ON CANVAS
+ * ==========================================================================*/
+function canvasToMap(evt) {
+  const rect = mapCanvas.getBoundingClientRect();
+  const pad = 26;
+  const x = Math.max(0, Math.min(100, ((evt.clientX - rect.left - pad) / (rect.width - 2 * pad)) * 100));
+  const y = Math.max(0, Math.min(100, ((rect.height - pad - (evt.clientY - rect.top)) / (rect.height - 2 * pad)) * 100));
+  return { x, y };
+}
+
+function hitTest(pos) {
+  // Priority: storm resize -> waypoint -> S/T -> gate handles -> gate X bar -> camp -> storm center
+  for (let i = problemState.storms.length - 1; i >= 0; i--) {
+    const s = problemState.storms[i];
+    if (Math.hypot(pos.x - (s.x + s.r), pos.y - s.y) < 3.6) return { type: "storm_resize", index: i, cursor: "ew-resize" };
+  }
+  const M = Math.floor(manualWhale.length / 3);
+  for (let k = M - 1; k >= 0; k--) {
+    if (Math.hypot(pos.x - manualWhale[3 * k], pos.y - manualWhale[3 * k + 1]) < 4.2) return { type: "wp", index: k, cursor: "grab" };
+  }
+  if (Math.hypot(pos.x - problemState.start[0], pos.y - problemState.start[1]) < 4.2) return { type: "start", cursor: "grab" };
+  if (Math.hypot(pos.x - problemState.target[0], pos.y - problemState.target[1]) < 4.2) return { type: "target", cursor: "grab" };
+  if (problemState.gateEnabled && problemState.gate) {
+    const g = problemState.gate;
+    if (Math.hypot(pos.x - g.x, pos.y - g.y_min) < 3.8) return { type: "gate_min", cursor: "ns-resize" };
+    if (Math.hypot(pos.x - g.x, pos.y - g.y_max) < 3.8) return { type: "gate_max", cursor: "ns-resize" };
+    if (Math.abs(pos.x - g.x) < 3 && pos.y >= g.y_min && pos.y <= g.y_max) return { type: "gate_x", cursor: "ew-resize" };
+  }
+  for (let i = problemState.camps.length - 1; i >= 0; i--) {
+    const c = problemState.camps[i];
+    if (Math.hypot(pos.x - c.x, pos.y - c.y) < 4.2) return { type: "camp", index: i, cursor: "grab" };
+  }
+  for (let i = problemState.storms.length - 1; i >= 0; i--) {
+    const s = problemState.storms[i];
+    if (Math.hypot(pos.x - s.x, pos.y - s.y) <= s.r) return { type: "storm_move", index: i, cursor: "grab" };
+  }
+  return null;
+}
+
+mapCanvas.addEventListener("pointerdown", evt => {
+  const pos = canvasToMap(evt);
+  if (toolMode === "draw") {
+    drawnPoints = [[pos.x, pos.y]];
+    dragInfo = { type: "drawing" };
+    mapCanvas.setPointerCapture(evt.pointerId);
+    renderAll();
+    return;
+  }
+  if (toolMode === "measure") {
+    measureSeg = { a: [pos.x, pos.y], b: [pos.x, pos.y] };
+    dragInfo = { type: "measuring" };
+    mapCanvas.setPointerCapture(evt.pointerId);
+    renderAll();
+    return;
+  }
+
+  const hit = hitTest(pos);
+  if (hit) {
+    mapCanvas.setPointerCapture(evt.pointerId);
+    if (hit.type === "storm_resize") {
+      selection = { type: "storm", index: hit.index };
+      dragInfo = { type: "storm_resize", index: hit.index };
+    } else if (hit.type === "storm_move") {
+      const s = problemState.storms[hit.index];
+      selection = { type: "storm", index: hit.index };
+      dragInfo = { type: "storm_move", index: hit.index, dx: s.x - pos.x, dy: s.y - pos.y };
+    } else if (hit.type === "wp") {
+      selection = { type: "wp", index: hit.index };
+      dragInfo = { type: "wp", index: hit.index };
+    } else if (hit.type === "camp") {
+      selection = { type: "camp", index: hit.index };
+      dragInfo = { type: "camp", index: hit.index };
+    } else if (hit.type === "start" || hit.type === "target") {
+      selection = { type: hit.type };
+      dragInfo = { type: hit.type };
+    } else {
+      dragInfo = { type: hit.type };
+    }
+    mapCanvas.style.cursor = "grabbing";
+    renderAll();
+  } else {
+    selection = null;
+    renderAll();
+  }
+});
+
+mapCanvas.addEventListener("pointermove", evt => {
+  const pos = canvasToMap(evt);
+  document.getElementById("cursorHud").textContent = `(${pos.x.toFixed(1)}, ${pos.y.toFixed(1)})`;
+
+  if (!dragInfo) {
+    if (toolMode === "edit") {
+      const hit = hitTest(pos);
+      mapCanvas.style.cursor = hit ? hit.cursor : "default";
+      const newHov = hit && hit.type === "wp" ? hit.index : -1;
+      if (newHov !== hoveredWp) {
+        hoveredWp = newHov;
+        renderAll();
+      }
+    }
+    return;
+  }
+
+  if (dragInfo.type === "drawing") {
+    const last = drawnPoints[drawnPoints.length - 1];
+    if (Math.hypot(pos.x - last[0], pos.y - last[1]) > 1.2) {
+      drawnPoints.push([pos.x, pos.y]);
+      renderAll();
+    }
+    return;
+  }
+
+  if (dragInfo.type === "measuring") {
+    measureSeg.b = [pos.x, pos.y];
+    const d = dist(measureSeg.a, measureSeg.b);
+    const R = parseFloat(document.getElementById("cfgSignalRange").value) || 18;
+    const decayPct = (100 / (1 + (d / R) ** 2)).toFixed(1);
+    const hud = document.getElementById("measureHud");
+    hud.classList.remove("hidden");
+    hud.textContent = `d = ${d.toFixed(2)} · Tín hiệu còn ${decayPct}% (R=${R})`;
+    renderAll();
+    return;
+  }
+
+  if (dragInfo.type === "storm_resize") {
+    const s = problemState.storms[dragInfo.index];
+    s.r = Math.max(1.5, Math.min(45, Math.round(Math.hypot(pos.x - s.x, pos.y - s.y) * 10) / 10));
+    markDirty();
+  } else if (dragInfo.type === "storm_move") {
+    const s = problemState.storms[dragInfo.index];
+    s.x = Math.max(0, Math.min(100, Math.round((pos.x + dragInfo.dx) * 10) / 10));
+    s.y = Math.max(0, Math.min(100, Math.round((pos.y + dragInfo.dy) * 10) / 10));
+    markDirty();
+  } else if (dragInfo.type === "wp") {
+    manualWhale[3 * dragInfo.index] = Math.round(pos.x * 10) / 10;
+    manualWhale[3 * dragInfo.index + 1] = Math.round(pos.y * 10) / 10;
+    currentFrameIdx = -1;
+  } else if (dragInfo.type === "camp") {
+    problemState.camps[dragInfo.index].x = Math.round(pos.x * 10) / 10;
+    problemState.camps[dragInfo.index].y = Math.round(pos.y * 10) / 10;
+    markDirty();
+  } else if (dragInfo.type === "start") {
+    problemState.start = [Math.round(pos.x * 10) / 10, Math.round(pos.y * 10) / 10];
+    markDirty();
+  } else if (dragInfo.type === "target") {
+    problemState.target = [Math.round(pos.x * 10) / 10, Math.round(pos.y * 10) / 10];
+    markDirty();
+  } else if (dragInfo.type === "gate_min") {
+    problemState.gate.y_min = Math.max(0, Math.min(problemState.gate.y_max - 1, Math.round(pos.y * 10) / 10));
+    document.getElementById("cfgGateYmin").value = problemState.gate.y_min;
+    markDirty();
+  } else if (dragInfo.type === "gate_max") {
+    problemState.gate.y_max = Math.min(100, Math.max(problemState.gate.y_min + 1, Math.round(pos.y * 10) / 10));
+    document.getElementById("cfgGateYmax").value = problemState.gate.y_max;
+    markDirty();
+  } else if (dragInfo.type === "gate_x") {
+    problemState.gate.x = Math.max(5, Math.min(95, Math.round(pos.x * 10) / 10));
+    document.getElementById("cfgGateX").value = problemState.gate.x;
+    markDirty();
+  }
+  renderAll();
+});
+
+mapCanvas.addEventListener("pointerup", () => {
+  dragInfo = null;
+  mapCanvas.style.cursor = toolMode === "edit" ? "default" : "crosshair";
+});
+mapCanvas.addEventListener("pointercancel", () => { dragInfo = null; });
+mapCanvas.addEventListener("pointerleave", () => {
+  document.getElementById("cursorHud").textContent = "( -- , -- )";
+  if (hoveredWp !== -1) { hoveredWp = -1; renderAll(); }
+});
+
+// Mouse wheel over hovered/selected waypoint adjusts battery energy ±1
+mapCanvas.addEventListener("wheel", evt => {
+  const targetWp = hoveredWp !== -1 ? hoveredWp : (selection?.type === "wp" ? selection.index : -1);
+  if (targetWp === -1 || toolMode !== "edit") return;
+  evt.preventDefault();
+  const maxE = parseFloat(document.getElementById("cfgBeaconMax").value) || 25;
+  const delta = evt.deltaY < 0 ? 1 : -1;
+  manualWhale[3 * targetWp + 2] = Math.max(0, Math.min(maxE, Math.round((manualWhale[3 * targetWp + 2] + delta) * 10) / 10));
+  currentFrameIdx = -1;
+  selection = { type: "wp", index: targetWp };
+  renderAll();
+}, { passive: false });
+
+/* ============================================================================
+ * 13. PNG EXPORT, JSON EXPORT & PYTHON/STUDIO JSON IMPORT
+ * ==========================================================================*/
+function exportReportPNG() {
+  const link = document.createElement("a");
+  link.download = `woa_uav_${currentScenarioKey}.png`;
+  link.href = mapCanvas.toDataURL("image/png");
+  link.click();
+  showToast("Đã tải ảnh PNG bản đồ độ phân giải cao.");
+}
+
+function exportJSON() {
+  const { settings, problem } = readConfig();
+  const payload = {
+    source: "WOA_UAV_Studio",
+    settings,
+    problem,
+    displayed_whale: manualWhale.slice(),
+    evaluation: evaluateWhale(manualWhale, problem),
+    history: currentRun ? currentRun.history : []
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `woa_studio_${currentScenarioKey}_seed${settings.seed}.json`;
+  a.click();
+  showToast("Đã xuất cấu hình và nghiệm sang file JSON.");
+}
+
+function importJSONFile(evt) {
+  const file = evt.target.files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const data = JSON.parse(reader.result);
+      stopAllPlayback();
+
+      // Supports both Studio exports & Python repo results (seed_*.json / *_typical.json)
+      if (data.problem) syncUIWithConfig(data.problem, data.settings || null);
+
+      const loadedWhale = data.displayed_whale
+        || data.best_valid?.position
+        || data.best_overall?.position;
+
+      if (Array.isArray(loadedWhale) && loadedWhale.length >= 9 && loadedWhale.length % 3 === 0) {
+        const M = loadedWhale.length / 3;
+        document.getElementById("cfgM").value = M;
+        document.getElementById("cfgK").max = String(M);
+        manualWhale = loadedWhale.slice();
+      }
+
+      currentPop = data.final_population || null;
+      if (Array.isArray(data.snapshots) && data.snapshots.length) {
+        currentRun = {
+          problem: readConfig().problem,
+          settings: readConfig().settings,
+          snapshots: data.snapshots,
+          history: (data.history || []).map(h => ({
+            iteration: h.iteration,
+            best_score: h.best_score,
+            utility_sat: h.utility_sat ?? null,
+            valid_ratio: h.valid_in_population !== undefined
+              ? h.valid_in_population / (data.settings?.population || 30)
+              : (h.valid_ratio || 0),
+            search_ratio: h.search_ratio || 0
+          })),
+          counts: data.counts || { search: 0, encircle: 0, spiral: 0, boundary_changes: 0 },
+          evaluations: data.evaluations || ((data.settings?.population || 30) * (data.settings?.iterations || 800))
+        };
+        finishRunUI();
+      } else {
+        currentRun = null;
+        currentFrameIdx = -1;
+        document.getElementById("iterReadout").textContent = "Đã nạp từ JSON";
+        document.getElementById("replaySlider").disabled = true;
+        document.getElementById("btnReplayPlay").disabled = true;
+      }
+      isDirty = false;
+      renderAll();
+      showToast(`Đã nạp thành công file "${file.name}".`);
+    } catch (err) {
+      showToast("Lỗi đọc JSON: định dạng file không hợp lệ.");
+    } finally {
+      evt.target.value = "";
+    }
+  };
+  reader.readAsText(file);
+}
+
+/* ============================================================================
+ * 14. GLOBAL EVENT WIRING & INITIALIZATION
+ * ==========================================================================*/
+document.querySelectorAll("aside input, aside select").forEach(el => {
+  el.addEventListener("change", () => {
+    markDirty();
+    renderAll();
+  });
+});
+
+document.getElementById("replaySlider").addEventListener("input", e => {
+  applyReplayFrame(parseInt(e.target.value, 10));
+});
+
+["chkSwarm", "chkHeatmap", "chkSignals", "chkUserPath"].forEach(id => {
+  document.getElementById(id).addEventListener("change", renderAll);
+});
+
+document.getElementById("chkOverall").addEventListener("change", () => {
+  if (currentRun && currentFrameIdx >= 0) applyReplayFrame(currentFrameIdx);
+  else renderAll();
+});
+
+// Keep map canvas crisp & maximally square inside its flexible container
+const resizeObserver = new ResizeObserver(() => {
+  resizeMapCanvasSquare();
+  renderAll();
+});
+resizeObserver.observe(mapContainer);
+
+window.addEventListener("resize", () => {
+  resizeMapCanvasSquare();
+  renderAll();
+});
+
+// Start clean on load
+window.onload = function () {
+  resizeMapCanvasSquare();
+  loadScenario("khe_hep");
+  runInstantSingle();
+};
+</script>
+</body>
+</html>
